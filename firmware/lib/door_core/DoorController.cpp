@@ -1,0 +1,176 @@
+#include "DoorController.h"
+
+namespace door {
+
+namespace {
+
+struct Range {
+  uint16_t min;
+  uint16_t max;
+  uint16_t defaultValue;
+};
+
+// Allowed range and default for each ConfigField, in enum order.
+const Range kConfigRanges[kConfigFieldCount] = {
+    {1, 255, 5},    // UnlockTimeS
+    {1, 10, 3},     // LockoutThreshold
+    {1, 3600, 30},  // LockoutTimeS
+    {1, 3600, 10},  // HeldOpenTimeS
+};
+
+uint32_t seconds(uint16_t s) { return static_cast<uint32_t>(s) * 1000u; }
+
+}  // namespace
+
+DoorController::DoorController(uint32_t nowMs) {
+  for (uint8_t i = 0; i < kMaxUsers; ++i) pins_[i] = kEmptyPin;
+  for (uint8_t i = 0; i < kConfigFieldCount; ++i) config_[i] = kConfigRanges[i].defaultValue;
+  for (uint8_t i = 0; i < kEventWindow; ++i) events_[i] = Event{0, EventCode::None, kNoData};
+  (void)nowMs;
+  log(EventCode::PowerUp, kNoData);
+}
+
+// Wrap-safe "has the deadline passed?". A uint32 millisecond counter wraps
+// after ~49.7 days; comparing the signed difference keeps working across that.
+bool DoorController::reached(uint32_t nowMs, uint32_t deadlineMs) {
+  return static_cast<int32_t>(nowMs - deadlineMs) >= 0;
+}
+
+void DoorController::tick(uint32_t nowMs) {
+  if (state_ == State::Unlocked && reached(nowMs, unlockDeadlineMs_)) {
+    state_ = State::Locked;
+    log(EventCode::Relocked, kNoData);
+  }
+  if (state_ == State::LockedOut && reached(nowMs, lockoutDeadlineMs_)) {
+    state_ = State::Locked;
+    failedAttempts_ = 0;
+    log(EventCode::LockoutEnded, kNoData);
+  }
+  if (doorOpen_ && !heldOpenReported_ &&
+      reached(nowMs, doorOpenedAtMs_ + seconds(config(ConfigField::HeldOpenTimeS)))) {
+    heldOpenReported_ = true;
+    log(EventCode::DoorHeldOpen, kNoData);
+  }
+}
+
+bool DoorController::keypad(char key, uint32_t nowMs) {
+  // Let timers fire first, so the key is handled against the current state.
+  tick(nowMs);
+
+  if (key >= '0' && key <= '9') {
+    if (entryDigits_ < 255) ++entryDigits_;
+    if (entryDigits_ <= kPinLength) {
+      entryValue_ = static_cast<uint16_t>(entryValue_ * 10 + (key - '0'));
+    }
+    return true;
+  }
+  if (key == '*') {
+    clearEntry();
+    return true;
+  }
+  if (key == '#') {
+    submitEntry(nowMs);
+    clearEntry();
+    return true;
+  }
+  return false;
+}
+
+void DoorController::submitEntry(uint32_t nowMs) {
+  if (state_ == State::LockedOut) {
+    log(EventCode::DeniedLockedOut, kNoData);
+    return;
+  }
+
+  if (entryDigits_ == kPinLength) {
+    for (uint8_t slot = 0; slot < kMaxUsers; ++slot) {
+      if (pins_[slot] != kEmptyPin && pins_[slot] == entryValue_) {
+        failedAttempts_ = 0;
+        unlockUntil(nowMs + seconds(config(ConfigField::UnlockTimeS)));
+        log(EventCode::AccessGranted, slot);
+        return;
+      }
+    }
+  }
+
+  ++failedAttempts_;
+  log(EventCode::AccessDenied, kNoData);
+  if (failedAttempts_ >= config(ConfigField::LockoutThreshold)) {
+    state_ = State::LockedOut;
+    lockoutDeadlineMs_ = nowMs + seconds(config(ConfigField::LockoutTimeS));
+    log(EventCode::LockoutStarted, kNoData);
+  }
+}
+
+void DoorController::remoteUnlock(uint32_t nowMs) {
+  tick(nowMs);
+  // An operator unlock overrides a keypad lockout.
+  failedAttempts_ = 0;
+  unlockUntil(nowMs + seconds(config(ConfigField::UnlockTimeS)));
+  log(EventCode::RemoteUnlock, kNoData);
+}
+
+void DoorController::unlockUntil(uint32_t deadlineMs) {
+  state_ = State::Unlocked;
+  unlockDeadlineMs_ = deadlineMs;
+}
+
+void DoorController::setDoorOpen(bool open, uint32_t nowMs) {
+  tick(nowMs);
+  if (open == doorOpen_) return;
+
+  doorOpen_ = open;
+  if (open) {
+    doorOpenedAtMs_ = nowMs;
+    heldOpenReported_ = false;
+    log(EventCode::DoorOpened, kNoData);
+    if (lockEngaged()) log(EventCode::DoorForced, kNoData);
+  } else {
+    log(EventCode::DoorClosed, kNoData);
+  }
+}
+
+bool DoorController::setPin(uint8_t slot, uint16_t pin, uint32_t nowMs) {
+  if (slot >= kMaxUsers) return false;
+  if (pin > 9999 && pin != kEmptyPin) return false;
+  tick(nowMs);
+  pins_[slot] = pin;
+  log(EventCode::ConfigChanged, static_cast<uint16_t>(0x100 + slot));
+  return true;
+}
+
+uint16_t DoorController::pin(uint8_t slot) const {
+  return slot < kMaxUsers ? pins_[slot] : kEmptyPin;
+}
+
+bool DoorController::setConfig(ConfigField field, uint16_t value, uint32_t nowMs) {
+  const uint8_t i = static_cast<uint8_t>(field);
+  if (i >= kConfigFieldCount) return false;
+  if (value < kConfigRanges[i].min || value > kConfigRanges[i].max) return false;
+  tick(nowMs);
+  config_[i] = value;
+  log(EventCode::ConfigChanged, i);
+  return true;
+}
+
+uint16_t DoorController::config(ConfigField field) const {
+  const uint8_t i = static_cast<uint8_t>(field);
+  return i < kConfigFieldCount ? config_[i] : 0;
+}
+
+Event DoorController::eventSlot(uint8_t slot) const {
+  return slot < kEventWindow ? events_[slot] : Event{0, EventCode::None, kNoData};
+}
+
+void DoorController::log(EventCode code, uint16_t data) {
+  ++eventSeq_;
+  if (eventSeq_ == 0) eventSeq_ = 1;  // 0 means "empty", so skip it on wrap-around
+  events_[eventSeq_ % kEventWindow] = Event{eventSeq_, code, data};
+}
+
+void DoorController::clearEntry() {
+  entryValue_ = 0;
+  entryDigits_ = 0;
+}
+
+}  // namespace door

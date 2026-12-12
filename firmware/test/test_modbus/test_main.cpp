@@ -1,0 +1,149 @@
+// Unit tests for the Modbus PDU layer and the register map, without any network.
+#include <unity.h>
+
+#include "DoorController.h"
+#include "DoorModbusMap.h"
+#include "ModbusPdu.h"
+#include "RegisterMap.h"
+
+using namespace door;
+
+namespace {
+
+DoorController* gController = nullptr;
+DoorModbusMap* gMap = nullptr;
+uint8_t gResp[modbus::kMaxPduSize];
+
+size_t call(const uint8_t* req, size_t len) { return modbus::processPdu(*gMap, req, len, gResp); }
+
+}  // namespace
+
+void setUp() {
+  gController = new DoorController(0);
+  gMap = new DoorModbusMap(*gController, /*simHooks=*/true);
+}
+
+void tearDown() {
+  delete gMap;
+  delete gController;
+}
+
+void test_read_firmware_version() {
+  const uint8_t req[] = {0x04, 0x00, 0x00, 0x00, 0x01};  // FC04, addr 0, qty 1
+  TEST_ASSERT_EQUAL(4, call(req, sizeof(req)));
+  const uint8_t expected[] = {0x04, 0x02, 0x01, 0x00};
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, gResp, 4);
+}
+
+void test_unknown_function_code() {
+  const uint8_t req[] = {0x2B, 0x0E, 0x01, 0x00};  // FC43 (device identification): not supported
+  TEST_ASSERT_EQUAL(2, call(req, sizeof(req)));
+  TEST_ASSERT_EQUAL_HEX8(0xAB, gResp[0]);
+  TEST_ASSERT_EQUAL_HEX8(0x01, gResp[1]);  // illegal function
+}
+
+void test_unmapped_address() {
+  const uint8_t req[] = {0x03, 0x00, 0x05, 0x00, 0x01};  // HR 5 is a gap in the map
+  TEST_ASSERT_EQUAL(2, call(req, sizeof(req)));
+  TEST_ASSERT_EQUAL_HEX8(0x83, gResp[0]);
+  TEST_ASSERT_EQUAL_HEX8(0x02, gResp[1]);  // illegal data address
+}
+
+void test_read_spanning_a_gap_fails() {
+  const uint8_t req[] = {0x03, 0x00, 0x00, 0x00, 0x0B};  // HR 0..10 includes the gap 4..9
+  TEST_ASSERT_EQUAL(2, call(req, sizeof(req)));
+  TEST_ASSERT_EQUAL_HEX8(0x02, gResp[1]);
+}
+
+void test_quantity_zero_is_illegal_value() {
+  const uint8_t req[] = {0x03, 0x00, 0x00, 0x00, 0x00};
+  TEST_ASSERT_EQUAL(2, call(req, sizeof(req)));
+  TEST_ASSERT_EQUAL_HEX8(0x03, gResp[1]);
+}
+
+void test_truncated_request_is_illegal_value() {
+  const uint8_t req[] = {0x03, 0x00, 0x00};
+  TEST_ASSERT_EQUAL(2, call(req, sizeof(req)));
+  TEST_ASSERT_EQUAL_HEX8(0x03, gResp[1]);
+}
+
+void test_write_pin_and_read_back() {
+  const uint8_t write[] = {0x06, 0x00, 0x0A, 0x04, 0xD2};  // HR 10 = 1234
+  TEST_ASSERT_EQUAL(5, call(write, sizeof(write)));
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(write, gResp, 5);  // echo
+  TEST_ASSERT_EQUAL_UINT16(1234, gController->pin(0));
+}
+
+void test_out_of_range_config_is_rejected() {
+  const uint8_t req[] = {0x06, 0x00, 0x00, 0x00, 0x00};  // unlock time = 0 s
+  TEST_ASSERT_EQUAL(2, call(req, sizeof(req)));
+  TEST_ASSERT_EQUAL_HEX8(0x86, gResp[0]);
+  TEST_ASSERT_EQUAL_HEX8(0x03, gResp[1]);
+}
+
+void test_write_multiple_registers() {
+  // HR 0..1 = unlock 2 s, threshold 5
+  const uint8_t req[] = {0x10, 0x00, 0x00, 0x00, 0x02, 0x04, 0x00, 0x02, 0x00, 0x05};
+  TEST_ASSERT_EQUAL(5, call(req, sizeof(req)));
+  TEST_ASSERT_EQUAL_UINT16(2, gController->config(ConfigField::UnlockTimeS));
+  TEST_ASSERT_EQUAL_UINT16(5, gController->config(ConfigField::LockoutThreshold));
+}
+
+void test_write_multiple_is_not_atomic() {
+  // HR 0 = 2 (valid), HR 1 = 99 (invalid): documents today's partial-write behaviour.
+  const uint8_t req[] = {0x10, 0x00, 0x00, 0x00, 0x02, 0x04, 0x00, 0x02, 0x00, 0x63};
+  TEST_ASSERT_EQUAL(2, call(req, sizeof(req)));
+  TEST_ASSERT_EQUAL_HEX8(0x03, gResp[1]);
+  TEST_ASSERT_EQUAL_UINT16(2, gController->config(ConfigField::UnlockTimeS));  // already written
+}
+
+void test_keypad_hook_unlocks() {
+  gController->setPin(0, 1234, 0);
+  const char* keys = "1234#";
+  for (const char* k = keys; *k; ++k) {
+    const uint8_t req[] = {0x06, 0x00, 0x64, 0x00, static_cast<uint8_t>(*k)};  // HR 100
+    TEST_ASSERT_EQUAL(5, call(req, sizeof(req)));
+  }
+  const uint8_t read[] = {0x02, 0x00, 0x00, 0x00, 0x05};  // DI 0..4
+  TEST_ASSERT_EQUAL(3, call(read, sizeof(read)));
+  // bit0 lock engaged = 0, bit3 green LED = 1  -> 0b01000
+  TEST_ASSERT_EQUAL_HEX8(0x08, gResp[2]);
+}
+
+void test_sim_hooks_hidden_on_real_hardware() {
+  DoorModbusMap hardwareMap(*gController, /*simHooks=*/false);
+  const uint8_t req[] = {0x06, 0x00, 0x64, 0x00, '1'};
+  TEST_ASSERT_EQUAL(2, modbus::processPdu(hardwareMap, req, sizeof(req), gResp));
+  TEST_ASSERT_EQUAL_HEX8(0x02, gResp[1]);
+}
+
+void test_coil_value_must_be_ff00_or_0000() {
+  const uint8_t req[] = {0x05, 0x00, 0x00, 0x00, 0x01};
+  TEST_ASSERT_EQUAL(2, call(req, sizeof(req)));
+  TEST_ASSERT_EQUAL_HEX8(0x03, gResp[1]);
+}
+
+void test_remote_unlock_coil() {
+  const uint8_t req[] = {0x05, 0x00, 0x00, 0xFF, 0x00};
+  TEST_ASSERT_EQUAL(5, call(req, sizeof(req)));
+  TEST_ASSERT_EQUAL(State::Unlocked, gController->state());
+}
+
+int main() {
+  UNITY_BEGIN();
+  RUN_TEST(test_read_firmware_version);
+  RUN_TEST(test_unknown_function_code);
+  RUN_TEST(test_unmapped_address);
+  RUN_TEST(test_read_spanning_a_gap_fails);
+  RUN_TEST(test_quantity_zero_is_illegal_value);
+  RUN_TEST(test_truncated_request_is_illegal_value);
+  RUN_TEST(test_write_pin_and_read_back);
+  RUN_TEST(test_out_of_range_config_is_rejected);
+  RUN_TEST(test_write_multiple_registers);
+  RUN_TEST(test_write_multiple_is_not_atomic);
+  RUN_TEST(test_keypad_hook_unlocks);
+  RUN_TEST(test_sim_hooks_hidden_on_real_hardware);
+  RUN_TEST(test_coil_value_must_be_ff00_or_0000);
+  RUN_TEST(test_remote_unlock_coil);
+  return UNITY_END();
+}

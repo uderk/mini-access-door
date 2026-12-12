@@ -1,0 +1,48 @@
+# Learning notes
+
+What this project teaches, design questions it raises, and exercises.
+Links to the learning plan: `D:\AIDiscussion\learning-plan.md`.
+
+## 1. Test oracles used in this project (Lesson 1.1)
+
+| Oracle type | Where |
+|---|---|
+| **Specified** | Most unit tests and `test_access.py`: "PIN 1234 in slot 3 → ACCESS_GRANTED with data 3" |
+| **Implicit** | `test_event_sequence_has_no_gaps`: whatever happens, event numbers increase by exactly 1. Also: the simulator must never crash or close the connection on a valid request. |
+| **Metamorphic** | `test_properties.py`: revoke + re-grant = never revoked; adding a user never removes access |
+| **Derived** | Coming in Stage B/C: the same Python suite against Wokwi and the real Mega. The simulator becomes the reference. |
+
+## 2. Architecture: why it is split this way
+
+```
+firmware/lib/door_core/        pure logic, no hardware, no OS, no STL
+  DoorController               the device behaviour (state machine, PINs, events)
+  ModbusPdu                    Modbus function codes, independent of TCP/RTU
+  DoorModbusMap                register number <-> controller method
+firmware/src/sim/sim_main.cpp  "adapter" for the PC: sockets, real clock, console
+(Stage C) src/mega/            "adapter" for the Mega: keypad, LCD, servo, serial
+```
+
+This is the **ports and adapters** pattern. The logic is tested once, quickly, with a fake clock. The adapters stay thin, so there is little that can differ between simulation and reality. The differences that remain are exactly what Stage C measures.
+
+## 3. Design questions found while building (good discussion material)
+
+1. **Partial writes.** FC16 writes registers one by one. If the 3rd of 5 values is invalid, the first 2 are already written. The Modbus spec does not forbid this. Should the device validate everything first? There is a test that documents today's behaviour: `test_write_multiple_is_not_atomic`.
+2. **PINs are readable over Modbus.** Anyone on the network can read registers 10–17. Modbus has no authentication at all. → Phase 3 (security): threat-model this device with STRIDE.
+3. **Remote unlock ends a lockout.** Is that right? An operator override is realistic, but it is a policy decision that should be written down.
+4. **The event window holds only 8 events.** If the master polls too slowly, events are lost. The simulator console prints a warning when that happens. How would you detect it from the master side? (Hint: gaps in `seq`.)
+5. **16-bit sequence numbers wrap** after 65 535 events. `DoorClient.events(since=...)` does not handle the wrap yet.
+
+## 4. Exercises
+
+**Exercise A1: find the missing timeout (bug hunt).**
+Someone types `12` on the keypad and walks away. The next person types their correct PIN `1234#`. What happens, and why? Write a failing test first (C++ or Python), then decide how the device should behave and fix it.
+
+**Exercise A2: one more metamorphic relation.**
+Write a Hypothesis test for: "the order in which PINs are enrolled does not change who gets access."
+
+**Exercise A3: read the protocol.**
+Run the simulator and the CLI, and capture the traffic with Wireshark (filter `tcp.port == 5020`, decode as Modbus/TCP). Find the MBAP header, function code and exception response in a failed request.
+
+**Exercise A4: predictions for Stage C (write them down now!).**
+Before you have the real hardware, write down where you expect the simulation to differ from reality. For example: key bounce, the servo needing time to move, serial timing at 9600 baud, the Mega resetting when the servo draws current. In Stage C, compare your predictions with what you measure.
