@@ -29,5 +29,5 @@ cd python && .venv\Scripts\python -m pytest   # system tests (each test starts i
 - This is a learning project. I want to understand the code, not just receive it: explain the why, and keep explanations in full sentences even when replies are otherwise short.
 - The exercises in `docs/learning-notes.md` are mine to solve. Don't fix the bugs they describe (e.g. A1, missing keypad entry timeout) unless I ask; give hints if I ask for help.
 - Ask before larger design changes. Commit only when I ask.
-- no commits, no push to master 
+- Never push to `main`. Work on a branch and open a pull request.
 
