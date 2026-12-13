@@ -68,7 +68,7 @@ class EventCode(IntEnum):
     RELOCKED = 8
     DOOR_OPENED = 9
     DOOR_CLOSED = 10
-    DOOR_FORCED = 11
+    DOOR_FORCED_OPEN = 11
     DOOR_HELD_OPEN = 12
     CONFIG_CHANGED = 13
 

@@ -124,7 +124,7 @@ void DoorController::setDoorOpen(bool open, uint32_t nowMs) {
     doorOpenedAtMs_ = nowMs;
     heldOpenReported_ = false;
     log(EventCode::DoorOpened, kNoData);
-    if (lockEngaged()) log(EventCode::DoorForced, kNoData);
+    if (lockEngaged()) log(EventCode::DoorForcedOpen, kNoData);
   } else {
     log(EventCode::DoorClosed, kNoData);
   }

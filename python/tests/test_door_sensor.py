@@ -1,4 +1,4 @@
-"""Door sensor behaviour: forced door and held-open alarms."""
+"""Door sensor behaviour: forced-open and held-open alarms."""
 
 from door_master import EventCode
 
@@ -7,10 +7,10 @@ def codes_since(door, seq):
     return [e.code for e in door.events(since=seq)]
 
 
-def test_opening_a_locked_door_is_forced(door):
+def test_opening_a_locked_door_is_forced_open(door):
     seq = door.status().event_seq
     door.set_door_open(True)
-    assert codes_since(door, seq) == [EventCode.DOOR_OPENED, EventCode.DOOR_FORCED]
+    assert codes_since(door, seq) == [EventCode.DOOR_OPENED, EventCode.DOOR_FORCED_OPEN]
 
 
 def test_opening_an_unlocked_door_is_normal(door):

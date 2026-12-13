@@ -57,7 +57,7 @@ const char* eventName(door::EventCode code) {
     case EventCode::Relocked: return "RELOCKED";
     case EventCode::DoorOpened: return "DOOR_OPENED";
     case EventCode::DoorClosed: return "DOOR_CLOSED";
-    case EventCode::DoorForced: return "DOOR_FORCED";
+    case EventCode::DoorForcedOpen: return "DOOR_FORCED_OPEN";
     case EventCode::DoorHeldOpen: return "DOOR_HELD_OPEN";
     case EventCode::ConfigChanged: return "CONFIG_CHANGED";
     default: return "UNKNOWN";

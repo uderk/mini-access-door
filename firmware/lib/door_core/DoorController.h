@@ -27,13 +27,13 @@ enum class EventCode : uint16_t {
   AccessGranted = 2,    // data = user slot
   AccessDenied = 3,     // wrong or malformed PIN
   LockoutStarted = 4,
-  LockoutEnded = 5,
+  LockoutEnded = 5,     // lockout time expired; keypad accepts PINs again
   DeniedLockedOut = 6,  // PIN entered during lockout
   RemoteUnlock = 7,
   Relocked = 8,
   DoorOpened = 9,
   DoorClosed = 10,
-  DoorForced = 11,      // door opened while the lock was engaged
+  DoorForcedOpen = 11,  // door opened while the lock was engaged
   DoorHeldOpen = 12,    // door open longer than heldOpenTimeS
   ConfigChanged = 13,   // data = ConfigField, or 0x100 + PIN slot
 };

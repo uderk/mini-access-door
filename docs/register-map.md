@@ -47,7 +47,7 @@ Values out of range return exception **03 (illegal data value)**.
 | 8 | RELOCKED | – |
 | 9 | DOOR_OPENED | – |
 | 10 | DOOR_CLOSED | – |
-| 11 | DOOR_FORCED | – (door opened while locked) |
+| 11 | DOOR_FORCED_OPEN | – (door opened while locked) |
 | 12 | DOOR_HELD_OPEN | – (open longer than `held_open_time_s`) |
 | 13 | CONFIG_CHANGED | 0–3 = config register, 0x100 + slot = PIN slot |
 
