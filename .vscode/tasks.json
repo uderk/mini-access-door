@@ -1,0 +1,25 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "build test for debugging",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-Command",
+        "if (-not (Test-Path 'test/${input:testFolder}')) { Write-Error 'No test folder: test/${input:testFolder}'; exit 1 }; & '${env:USERPROFILE}\\.platformio\\penv\\Scripts\\pio.exe' test -e native -f '${input:testFolder}' --without-testing; exit $LASTEXITCODE"
+      ],
+      "options": { "cwd": "${workspaceFolder}/firmware" },
+      "problemMatcher": ["$gcc"]
+    }
+  ],
+  "inputs": [
+    {
+      "id": "testFolder",
+      "type": "promptString",
+      "description": "Test folder under firmware/test to debug (e.g. test_door, test_modbus)",
+      "default": "test_door"
+    }
+  ]
+}

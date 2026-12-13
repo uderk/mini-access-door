@@ -1,0 +1,17 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug C++ tests",
+      "type": "cppdbg",
+      "request": "launch",
+      "preLaunchTask": "build test for debugging",
+      "program": "${workspaceFolder}/firmware/.pio/build/native/program.exe",
+      "cwd": "${workspaceFolder}/firmware",
+      "MIMode": "gdb",
+      "miDebuggerPath": "gdb.exe",
+      "externalConsole": false,
+      "stopAtEntry": false
+    }
+  ]
+}
