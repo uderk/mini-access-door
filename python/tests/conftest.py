@@ -11,6 +11,8 @@ found a difference between simulation and reality, which is the point of Stage C
 
 from __future__ import annotations
 
+import html
+import logging
 import os
 import socket
 import subprocess
@@ -21,6 +23,14 @@ from pathlib import Path
 import pytest
 
 from door_master import DoorClient
+
+try:
+    import pytest_html
+except ImportError:  # the suite also runs without the HTML report
+    pytest_html = None
+
+log = logging.getLogger("door")
+logging.getLogger("pymodbus").setLevel(logging.WARNING)  # keep the report about the door
 
 ROOT = Path(__file__).resolve().parents[2]
 EXE_NAME = "program.exe" if sys.platform.startswith("win") else "program"
@@ -89,16 +99,20 @@ def _start_target(log_path: Path):
     target = os.environ.get("DOOR_TARGET", "sim")
     if target == "sim":
         sim = Simulator(log_path)
+        log.info("started a fresh simulator on port %d", sim.port)
         client = _connect("127.0.0.1", sim.port)
         return client, sim.stop
     host, port = target.rsplit(":", 1)
+    log.info("using the device at %s:%s", host, port)
     return _connect(host, int(port)), lambda: None
 
 
 @pytest.fixture
-def raw_door(tmp_path):
+def raw_door(request, tmp_path):
     """A fresh door with factory settings."""
-    client, stop = _start_target(tmp_path / "simulator.log")
+    log_path = tmp_path / "simulator.log"
+    request.node.device_log = log_path  # attached to the HTML report after the test
+    client, stop = _start_target(log_path)
     yield client
     client.close()
     stop()
@@ -107,6 +121,7 @@ def raw_door(tmp_path):
 @pytest.fixture
 def door(raw_door):
     """A fresh door with short timers, for fast tests."""
+    log.info("setting short timers for the test")
     for name, value in FAST_CONFIG.items():
         raw_door.set_config(name, value)
     return raw_door
@@ -121,3 +136,51 @@ def shared_door(tmp_path_factory):
     yield client
     client.close()
     stop()
+
+
+# ---- HTML report (pytest-html) ---------------------------------------------
+# The first line of each test's docstring is its human-readable title.
+# The html hooks are optional, so the suite still runs without pytest-html.
+
+
+def _title(item) -> str:
+    func = getattr(item, "function", None)
+    doc = ((func.__doc__ if func else None) or "").strip()
+    title = doc.splitlines()[0] if doc else item.name
+    callspec = getattr(item, "callspec", None)
+    if callspec is not None:
+        title += f" ({callspec.id})"
+    return title
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    outcome = yield
+    report = outcome.get_result()
+    report.title = _title(item)
+
+    # After teardown the simulator has stopped and its event log is complete:
+    # show it in the report next to the test's own log.
+    device_log = getattr(item, "device_log", None)
+    if pytest_html and call.when == "teardown" and device_log and device_log.exists():
+        text = device_log.read_text(errors="replace").strip() or "(no output)"
+        block = (
+            '<div style="margin:8px 0"><b>Device event log (simulator console)</b>'
+            f'<pre style="white-space:pre-wrap">{html.escape(text)}</pre></div>'
+        )
+        report.extras = getattr(report, "extras", []) + [pytest_html.extras.html(block)]
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_html_report_title(report):
+    report.title = "Mini Access Door: system tests"
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_html_results_table_header(cells):
+    cells.insert(1, "<th>Title</th>")
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_html_results_table_row(report, cells):
+    cells.insert(1, f"<td>{html.escape(getattr(report, 'title', ''))}</td>")

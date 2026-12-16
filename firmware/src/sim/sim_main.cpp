@@ -57,10 +57,27 @@ const char* eventName(door::EventCode code) {
     case EventCode::Relocked: return "RELOCKED";
     case EventCode::DoorOpened: return "DOOR_OPENED";
     case EventCode::DoorClosed: return "DOOR_CLOSED";
-    case EventCode::DoorForced: return "DOOR_FORCED";
+    case EventCode::DoorForcedOpen: return "DOOR_FORCED_OPEN";
     case EventCode::DoorHeldOpen: return "DOOR_HELD_OPEN";
     case EventCode::ConfigChanged: return "CONFIG_CHANGED";
     default: return "UNKNOWN";
+  }
+}
+
+// Prints what an event's data field means, in words.
+void printEventData(const door::Event& e) {
+  using door::EventCode;
+  static const char* const kConfigNames[door::kConfigFieldCount] = {
+      "unlock_time_s", "lockout_threshold", "lockout_time_s", "held_open_time_s"};
+  if (e.data == door::kNoData) return;
+  if (e.code == EventCode::AccessGranted) {
+    std::printf(" user slot %u", static_cast<unsigned>(e.data));
+  } else if (e.code == EventCode::ConfigChanged && e.data >= 0x100) {
+    std::printf(" PIN slot %u", static_cast<unsigned>(e.data - 0x100));
+  } else if (e.code == EventCode::ConfigChanged && e.data < door::kConfigFieldCount) {
+    std::printf(" %s", kConfigNames[e.data]);
+  } else {
+    std::printf(" data=%u", static_cast<unsigned>(e.data));
   }
 }
 
@@ -76,7 +93,7 @@ void printNewEvents(const door::DoorController& c, uint16_t& lastPrinted) {
     } else {
       std::printf("[%9.3f s] #%-5u %-18s", nowMs() / 1000.0, static_cast<unsigned>(e.seq),
                   eventName(e.code));
-      if (e.data != door::kNoData) std::printf(" data=%u", static_cast<unsigned>(e.data));
+      printEventData(e);
       std::printf("\n");
     }
     lastPrinted = next;

@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Access Door Modbus</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: one reading column like a device datasheet; byte frames, tables and diagrams break out into their own scroll boxes. */
+:root {
+  --bg: #F3F5F6; --surface: #FFFFFF; --ink: #18212A; --muted: #56636E; --line: #D3DAE0; --code-bg: #E8EDF0;
+  --accent: #0E6A87; --accent-soft: #E1EEF3;
+  --ok: #28704A; --ok-soft: #E0F0E7;
+  --warn: #9A5A0B; --warn-soft: #F7EBDA;
+  --bad: #A93434; --bad-soft: #F6E2E2;
+  --f-display: "IBM Plex Sans Condensed", "Arial Narrow", sans-serif;
+  --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0F1418; --surface: #161D23; --ink: #E2E8EC; --muted: #94A2AD; --line: #27333C; --code-bg: #1F2930;
+  --accent: #5BB6D4; --accent-soft: #15303B; --ok: #67C796; --ok-soft: #173026;
+  --warn: #E2A457; --warn-soft: #33271A; --bad: #E37C7C; --bad-soft: #3A1F21; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0F1418; --surface: #161D23; --ink: #E2E8EC; --muted: #94A2AD; --line: #27333C; --code-bg: #1F2930;
+  --accent: #5BB6D4; --accent-soft: #15303B; --ok: #67C796; --ok-soft: #173026;
+  --warn: #E2A457; --warn-soft: #33271A; --bad: #E37C7C; --bad-soft: #3A1F21; color-scheme: dark; }
+
+body { background: var(--bg); color: var(--ink); font: 16px/1.6 var(--f-body); }
+.wrap { max-width: 920px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 40px 72px; }
+a { color: var(--accent); text-underline-offset: 2px; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.eyebrow { font: 500 12px/1 var(--f-mono); letter-spacing: .09em; text-transform: uppercase; color: var(--accent); }
+h1 { font: 700 clamp(34px, 6vw, 48px)/1.05 var(--f-display); margin: 10px 0 14px; text-wrap: balance; }
+.lead { font-size: 18px; color: var(--muted); max-width: 62ch; margin: 0; }
+h2 { font: 700 27px/1.2 var(--f-display); margin: 0 0 14px; display: flex; gap: 12px; align-items: baseline; text-wrap: balance; }
+h2 .n { font: 500 13px var(--f-mono); color: var(--accent); min-width: 1.6em; }
+h3 { font: 600 19px/1.3 var(--f-display); margin: 26px 0 8px; }
+p { max-width: 68ch; margin: 0 0 12px; }
+ul, ol { max-width: 68ch; padding-left: 1.2em; margin: 0 0 12px; }
+li { margin-bottom: 4px; }
+code { font-family: var(--f-mono); font-size: .86em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+section { padding-block: 40px; border-top: 1px solid var(--line); }
+.mono { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin: 30px 0 0; }
+.facts div { background: var(--surface); padding: 12px 14px; }
+.facts dt { font: 500 11px var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.facts dd { margin: 3px 0 0; font: 600 17px/1.3 var(--f-display); }
+.toc { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 22px 0 10px; padding: 0; list-style: none; font-size: 14px; }
+.toc a { text-decoration: none; }
+.toc a:hover { text-decoration: underline; }
+.toc .mono { color: var(--muted); margin-right: 4px; font-size: 12px; }
+
+.table-wrap { overflow-x: auto; margin: 12px 0 18px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+th { text-align: left; font: 600 11.5px var(--f-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: var(--bg); white-space: nowrap; }
+th, td { padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+td.mono { white-space: nowrap; }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 14px 0 18px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; min-width: 0; }
+.card h4 { font: 600 17px var(--f-display); margin: 0 0 2px; }
+.card .meta { font: 500 12px var(--f-mono); color: var(--muted); margin-bottom: 8px; }
+.card p { font-size: 14.5px; margin: 0; }
+.chip { display: inline-block; font: 500 11px/1.6 var(--f-mono); padding: 0 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
+.chip.ok { background: var(--ok-soft); color: var(--ok); }
+.chip.warn { background: var(--warn-soft); color: var(--warn); }
+.chip.bad { background: var(--bad-soft); color: var(--bad); }
+
+/* byte frames */
+.frame-box { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; margin: 12px 0 18px; display: grid; gap: 14px; }
+.frame-row { display: grid; grid-template-columns: 92px auto; gap: 12px; align-items: start; min-width: max-content; }
+.frame-name { font: 600 13px/1.3 var(--f-mono); color: var(--muted); padding-top: 7px; }
+.frame { display: flex; gap: 8px; }
+.seg { display: flex; flex-direction: column; gap: 5px; }
+.bytes { display: flex; gap: 3px; }
+.b { font: 500 14px/1 var(--f-mono); padding: 7px 6px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); }
+.seg.pdu .b { background: var(--ok-soft); color: var(--ok); }
+.seg.rtu .b { background: var(--warn-soft); color: var(--warn); }
+.seg.err .b { background: var(--bad-soft); color: var(--bad); }
+.lbl { font: 500 11px/1.3 var(--f-mono); color: var(--muted); text-align: center; white-space: nowrap; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13px; color: var(--muted); }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; background: var(--accent-soft); border: 1px solid var(--accent); }
+.legend .l-pdu::before { background: var(--ok-soft); border-color: var(--ok); }
+.legend .l-rtu::before { background: var(--warn-soft); border-color: var(--warn); }
+
+/* layer stack */
+.stack { display: grid; gap: 0; margin: 14px 0 18px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--surface); }
+.layer { display: grid; grid-template-columns: 190px 1fr; gap: 6px 18px; padding: 13px 16px; border-bottom: 1px solid var(--line); }
+.layer:last-child { border-bottom: 0; }
+.layer .where { font: 500 12.5px/1.4 var(--f-mono); color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+.layer .where strong { display: block; font: 600 16px var(--f-display); color: var(--ink); }
+.layer .what { font-size: 14.5px; min-width: 0; }
+.layer .what p { margin: 0; }
+.layer.side-py { background: var(--accent-soft); }
+.layer.wire { background: var(--bg); text-align: center; grid-template-columns: 1fr; font: 500 12.5px var(--f-mono); color: var(--muted); padding: 8px 16px; }
+.layer.side-dev { }
+
+/* steps */
+.steps { list-style: none; padding: 0; margin: 14px 0 18px; counter-reset: s; max-width: none; display: grid; gap: 10px; }
+.steps li { counter-increment: s; display: grid; grid-template-columns: 34px 1fr; gap: 12px; margin: 0; }
+.steps li::before { content: counter(s); font: 600 14px/30px var(--f-mono); text-align: center; width: 30px; height: 30px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); }
+.steps li > div { min-width: 0; padding-top: 3px; }
+.steps .file { font: 500 12.5px var(--f-mono); color: var(--muted); }
+
+.note { background: var(--warn-soft); border-radius: 6px; padding: 12px 16px; margin: 14px 0; font-size: 15px; max-width: 72ch; }
+.note strong:first-child { font: 600 11.5px var(--f-mono); letter-spacing: .07em; text-transform: uppercase; color: var(--warn); display: block; margin-bottom: 2px; }
+footer { border-top: 1px solid var(--line); padding-top: 22px; font-size: 13.5px; color: var(--muted); }
+
+@media (max-width: 640px) {
+  .layer { grid-template-columns: 1fr; }
+  h2 { font-size: 24px; }
+  .lead { font-size: 16.5px; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+html { scroll-behavior: smooth; }
+body { margin: 0; }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+<header>
+  <div class="eyebrow">mini-access-door · protocol reference</div>
+  <h1>Modbus in the Access Door</h1>
+  <p class="lead">What Modbus is, how a message is built byte by byte, and how the simulator and the Python master implement it. Stage A uses Modbus TCP; Stage C will add Modbus RTU over serial.</p>
+  <dl class="facts">
+    <div><dt>Role of the door</dt><dd>Server / slave</dd></div>
+    <div><dt>Transport now</dt><dd>TCP, port 5020</dd></div>
+    <div><dt>Transport planned</dt><dd>RTU over USB-serial</dd></div>
+    <div><dt>Function codes</dt><dd class="mono">01 02 03 04 05 06 16</dd></div>
+    <div><dt>Exceptions used</dt><dd class="mono">01 02 03</dd></div>
+    <div><dt>Max PDU</dt><dd>253 bytes</dd></div>
+  </dl>
+  <ul class="toc">
+    <li><a href="#what"><span class="mono">1</span>What Modbus is</a></li>
+    <li><a href="#model"><span class="mono">2</span>Data model</a></li>
+    <li><a href="#codes"><span class="mono">3</span>Function and exception codes</a></li>
+    <li><a href="#frames"><span class="mono">4</span>Message anatomy</a></li>
+    <li><a href="#tcp-rtu"><span class="mono">5</span>TCP vs RTU</a></li>
+    <li><a href="#code"><span class="mono">6</span>The code layers</a></li>
+    <li><a href="#trace"><span class="mono">7</span>One request end to end</a></li>
+    <li><a href="#errors"><span class="mono">8</span>The error path</a></li>
+    <li><a href="#limits"><span class="mono">9</span>Limits and weak spots</a></li>
+  </ul>
+</header>
+
+<section id="what">
+  <h2><span class="n">1</span>What Modbus is</h2>
+  <p>Modbus is a simple request/response protocol for industrial devices, published by Modicon in 1979 for its PLCs. It is still everywhere: energy meters, drives, sensors, building automation. It survives because it is small, open and easy to implement on an 8-bit microcontroller.</p>
+  <p>One side is the <strong>master</strong> (newer documents say <em>client</em>). It asks. The other side is the <strong>slave</strong> (<em>server</em>). It answers. A slave never speaks on its own. If the master wants to know whether something changed, it has to ask again. This is called <strong>polling</strong>.</p>
+  <p>In this project the <strong>door is the slave</strong> and the <strong>Python program is the master</strong>. The door never pushes events; the master polls the event log registers to find out what happened.</p>
+  <div class="note"><strong>Keep in mind</strong>Modbus has no authentication and no encryption. Any client that can reach the device can read and write every register. Real installations protect it with network separation.</div>
+</section>
+
+<section id="model">
+  <h2><span class="n">2</span>The data model: four tables</h2>
+  <p>A Modbus device exposes its data as four numbered tables. Each table has its own address range starting at 0, so "address 0" means something different in each table. The function code decides which table a request goes to.</p>
+  <div class="cards">
+    <div class="card"><h4>Discrete inputs</h4><div class="meta">1 bit · read only · FC02</div><p>Facts the master can only observe. Door: lock engaged, door open, locked out, green LED, red LED (DI 0–4).</p></div>
+    <div class="card"><h4>Coils</h4><div class="meta">1 bit · read + write · FC01 / FC05</div><p>On/off outputs the master can switch. Door: coil 0 is a push button for remote unlock. It always reads 0.</p></div>
+    <div class="card"><h4>Input registers</h4><div class="meta">16 bit · read only · FC04</div><p>Measured or computed values. Door: firmware version, state, failed attempts, event sequence, uptime, event log (IR 0–4, 10–33).</p></div>
+    <div class="card"><h4>Holding registers</h4><div class="meta">16 bit · read + write · FC03 / FC06 / FC16</div><p>Settings the master can change. Door: four timers and limits, eight PIN slots, two simulator hooks (HR 0–3, 10–17, 100–101).</p></div>
+  </div>
+  <p>Every register is exactly 16 bits. Anything bigger or more structured (a 32-bit counter, a text, an event record) has to be spread over several registers, and both sides must agree on the layout. That agreement is the <strong>register map</strong>: <code>docs/register-map.md</code>.</p>
+</section>
+
+<section id="codes">
+  <h2><span class="n">3</span>Function codes and exception codes</h2>
+  <p>The first byte of every request is the <strong>function code</strong>. It says what the master wants to do. The door supports these seven:</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Code</th><th>Name</th><th>Request data</th><th>Door limit</th><th>Normal reply</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">01</td><td>Read coils</td><td>start address, quantity</td><td class="mono">1–2000</td><td>bits packed 8 per byte</td></tr>
+      <tr><td class="mono">02</td><td>Read discrete inputs</td><td>start address, quantity</td><td class="mono">1–2000</td><td>bits packed 8 per byte</td></tr>
+      <tr><td class="mono">03</td><td>Read holding registers</td><td>start address, quantity</td><td class="mono">1–125</td><td>byte count + values</td></tr>
+      <tr><td class="mono">04</td><td>Read input registers</td><td>start address, quantity</td><td class="mono">1–125</td><td>byte count + values</td></tr>
+      <tr><td class="mono">05</td><td>Write single coil</td><td>address, <span class="mono">FF00</span> = on or <span class="mono">0000</span> = off</td><td class="muted">other values rejected</td><td>echo of the request</td></tr>
+      <tr><td class="mono">06</td><td>Write single register</td><td>address, value</td><td class="muted">n/a</td><td>echo of the request</td></tr>
+      <tr><td class="mono">16 (0x10)</td><td>Write multiple registers</td><td>start, quantity, byte count, values</td><td class="mono">1–123</td><td>start address + quantity</td></tr>
+    </tbody>
+  </table></div>
+  <p>If the device can't do what was asked, it replies with an <strong>exception</strong>: the function code with its top bit set (code + <span class="mono">0x80</span>), followed by one byte that says why. A failed FC03 comes back as <span class="mono">83</span>, a failed FC06 as <span class="mono">86</span>.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Exception</th><th>Name</th><th>When the door sends it</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">01</td><td>Illegal function</td><td>Any function code not in the list above, for example FC08 or FC43.</td></tr>
+      <tr><td class="mono">02</td><td>Illegal data address</td><td>The address doesn't exist in that table, for example HR 50, or HR 100 on real hardware where the sim hooks are off.</td></tr>
+      <tr><td class="mono">03</td><td>Illegal data value</td><td>Wrong quantity or length, a coil value other than FF00/0000, a PIN above 9999, a config value outside its range, a key the keypad doesn't have.</td></tr>
+      <tr><td class="mono">04</td><td>Server device failure</td><td class="muted">Defined in the code but never sent today.</td></tr>
+    </tbody>
+  </table></div>
+  <p>The handlers check in the order the Modbus specification describes: the shape of the request first (quantity, length: <span class="mono">03</span>), then the address range (<span class="mono">02</span>), and only then the device itself, which can still answer <span class="mono">02</span> or <span class="mono">03</span>.</p>
+</section>
+
+<section id="frames">
+  <h2><span class="n">4</span>Message anatomy: PDU and framing</h2>
+  <p>A Modbus message has two layers. The inner layer is the <strong>PDU</strong> (Protocol Data Unit): function code plus data. It is the same on every transport. The outer layer is the <strong>framing</strong> that a particular cable or network needs around it.</p>
+  <p>Here is one request, "read 2 holding registers starting at address 0, from device 1", in all three forms:</p>
+  <div class="frame-box">
+    <div class="legend"><span class="l-pdu">PDU (same everywhere)</span><span class="l-mbap">TCP framing (MBAP)</span><span class="l-rtu">RTU framing</span></div>
+    <div class="frame-row">
+      <div class="frame-name">PDU</div>
+      <div class="frame">
+        <div class="seg pdu"><div class="bytes"><span class="b">03</span></div><div class="lbl">FC</div></div>
+        <div class="seg pdu"><div class="bytes"><span class="b">00</span><span class="b">00</span></div><div class="lbl">address 0</div></div>
+        <div class="seg pdu"><div class="bytes"><span class="b">00</span><span class="b">02</span></div><div class="lbl">quantity 2</div></div>
+      </div>
+    </div>
+    <div class="frame-row">
+      <div class="frame-name">Modbus TCP</div>
+      <div class="frame">
+        <div class="seg"><div class="bytes"><span class="b">00</span><span class="b">01</span></div><div class="lbl">transaction</div></div>
+        <div class="seg"><div class="bytes"><span class="b">00</span><span class="b">00</span></div><div class="lbl">protocol</div></div>
+        <div class="seg"><div class="bytes"><span class="b">00</span><span class="b">06</span></div><div class="lbl">length</div></div>
+        <div class="seg"><div class="bytes"><span class="b">01</span></div><div class="lbl">unit</div></div>
+        <div class="seg pdu"><div class="bytes"><span class="b">03</span><span class="b">00</span><span class="b">00</span><span class="b">00</span><span class="b">02</span></div><div class="lbl">PDU</div></div>
+      </div>
+    </div>
+    <div class="frame-row">
+      <div class="frame-name">Modbus RTU</div>
+      <div class="frame">
+        <div class="seg rtu"><div class="bytes"><span class="b">01</span></div><div class="lbl">address</div></div>
+        <div class="seg pdu"><div class="bytes"><span class="b">03</span><span class="b">00</span><span class="b">00</span><span class="b">00</span><span class="b">02</span></div><div class="lbl">PDU</div></div>
+        <div class="seg rtu"><div class="bytes"><span class="b">C4</span><span class="b">0B</span></div><div class="lbl">CRC-16</div></div>
+      </div>
+    </div>
+  </div>
+
+  <h3>The MBAP header (Modbus TCP)</h3>
+  <p>TCP already delivers bytes reliably and the IP address already picks the device. What TCP does not have is message boundaries: it is one continuous byte stream. The 7-byte MBAP header adds what is missing.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Field</th><th>Bytes</th><th>Purpose</th></tr></thead>
+    <tbody>
+      <tr><td>Transaction ID</td><td class="mono">2</td><td>Chosen by the master, copied into the reply. Lets the master match replies to requests when several are in flight.</td></tr>
+      <tr><td>Protocol ID</td><td class="mono">2</td><td>Always 0 for Modbus. The simulator closes the connection if it isn't.</td></tr>
+      <tr><td>Length</td><td class="mono">2</td><td>Number of bytes that follow (unit ID + PDU). This is how the receiver knows where the message ends.</td></tr>
+      <tr><td>Unit ID</td><td class="mono">1</td><td>The old slave address. Used by gateways that forward TCP to a serial bus. The simulator answers any unit ID.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>The RTU frame (serial line)</h3>
+  <p>On RS-485, up to 247 devices share one pair of wires and every device hears every byte. RTU therefore adds an <strong>address</strong> byte so only one device answers, and a <strong>CRC-16</strong> so a receiver can detect bits flipped by electrical noise.</p>
+  <p>RTU has <strong>no length field</strong>. A frame ends when the line stays silent for at least <strong>3.5 character times</strong>. Inside a frame, gaps may not exceed 1.5 character times. At 9600 baud one character is 11 bits, about 1.15 ms, so the end-of-frame gap is about 4 ms.</p>
+  <div class="note"><strong>Why this matters for Stage C</strong>A microcontroller can time those gaps precisely with a UART interrupt and a hardware timer. A PC behind a USB-serial adapter can't: the adapter delivers bytes in batches (often every 16 ms), so gaps disappear or appear where there were none. Masters like pymodbus work around it by predicting the reply length from the function code. Expect timing-related differences between the simulator and the real board.</div>
+
+  <h3>Byte order</h3>
+  <p>Modbus sends 16-bit values <strong>high byte first</strong> (big-endian). The PC and the AVR both store numbers low byte first, so the code converts explicitly. PIN 1234 is <span class="mono">0x04D2</span> and goes on the wire as <span class="mono">04 D2</span>. Swapping these two bytes is the classic Modbus bug; the unit test for the firmware version (<span class="mono">01 00</span>) guards against it.</p>
+</section>
+
+<section id="tcp-rtu">
+  <h2><span class="n">5</span>Modbus TCP vs Modbus RTU</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th></th><th>Modbus TCP</th><th>Modbus RTU</th></tr></thead>
+    <tbody>
+      <tr><td>Medium</td><td>Ethernet / IP, port 502 (simulator: 5020)</td><td>Serial: RS-485, RS-232, USB-serial</td></tr>
+      <tr><td>Picks the device by</td><td>IP address (unit ID only for gateways)</td><td>Address byte, 1–247</td></tr>
+      <tr><td>Error detection</td><td>Done by TCP/IP</td><td>CRC-16 in every frame</td></tr>
+      <tr><td>End of message</td><td>Length field in MBAP</td><td>3.5 characters of silence</td></tr>
+      <tr><td>Several requests at once</td><td>Yes, matched by transaction ID</td><td>No, strictly one at a time</td></tr>
+      <tr><td>In this project</td><td><span class="chip ok">done</span> Stage A simulator</td><td><span class="chip warn">planned</span> Stage B (Wokwi) and Stage C (Mega)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Because the PDU is identical, only the outer frame handling changes between stages. The PDU decoder, the register map and the door logic stay exactly the same.</p>
+</section>
+
+<section id="code">
+  <h2><span class="n">6</span>How the code is layered</h2>
+  <p>Each layer knows only the one directly below it. Read top to bottom for a request, bottom to top for the reply.</p>
+  <div class="stack">
+    <div class="layer side-py"><div class="where"><strong>CLI</strong>python/door_master/__main__.py</div><div class="what"><p>Commands like <code>pin 0 1234</code>, <code>status</code>, <code>watch</code>. Validates user input, then calls <code>DoorClient</code>.</p></div></div>
+    <div class="layer side-py"><div class="where"><strong>DoorClient</strong>python/door_master/client.py</div><div class="what"><p>Translates door words into register words: <code>set_pin(0, 1234)</code> becomes "write HR 10 = 1234". Turns Modbus exceptions into <code>DoorError</code> with an <code>exception_code</code>. Register numbers come from <code>registers.py</code>.</p></div></div>
+    <div class="layer side-py"><div class="where"><strong>pymodbus</strong>ModbusTcpClient</div><div class="what"><p>Builds the MBAP frame, sends it, waits for the reply with the same transaction ID.</p></div></div>
+    <div class="layer wire">TCP 127.0.0.1:5020</div>
+    <div class="layer side-dev"><div class="where"><strong>TCP adapter</strong>firmware/src/sim/sim_main.cpp</div><div class="what"><p>Socket server using <code>select()</code> with a 10 ms timeout, up to 8 clients. <code>serveFrames()</code> waits until a full frame has arrived (using the MBAP length), sets the time, passes only the PDU down, and wraps the reply in a new MBAP header. In Stage C an RTU adapter replaces this file.</p></div></div>
+    <div class="layer side-dev"><div class="where"><strong>ModbusPdu</strong>lib/door_core/ModbusPdu.cpp</div><div class="what"><p><code>processPdu()</code> dispatches on the function code, checks lengths, quantities and ranges, converts big-endian bytes, and builds normal or exception replies. Knows nothing about doors. Talks to the device only through the <code>DataModel</code> interface.</p></div></div>
+    <div class="layer side-dev"><div class="where"><strong>DoorModbusMap</strong>lib/door_core/DoorModbusMap.cpp</div><div class="what"><p>Implements <code>DataModel</code>. The only place that knows both "register 10" and "PIN slot 0". Address constants live in <code>RegisterMap.h</code>. Converts <code>false</code> from the door into exception 03, unknown addresses into 02.</p></div></div>
+    <div class="layer side-dev"><div class="where"><strong>DoorController</strong>lib/door_core/DoorController.cpp</div><div class="what"><p>The door logic: PINs, lock state, timers, event log. Knows nothing about Modbus.</p></div></div>
+  </div>
+  <p>The register map exists in three places that must stay in sync by hand: <code>RegisterMap.h</code>, <code>registers.py</code> and <code>docs/register-map.md</code>.</p>
+</section>
+
+<section id="trace">
+  <h2><span class="n">7</span>One request end to end</h2>
+  <p>The master sets PIN slot 0 to 1234. In Modbus terms: FC06, write holding register 10 with value <span class="mono">0x04D2</span>.</p>
+  <div class="frame-box">
+    <div class="frame-row">
+      <div class="frame-name">Request</div>
+      <div class="frame">
+        <div class="seg"><div class="bytes"><span class="b">00</span><span class="b">01</span></div><div class="lbl">transaction</div></div>
+        <div class="seg"><div class="bytes"><span class="b">00</span><span class="b">00</span></div><div class="lbl">protocol</div></div>
+        <div class="seg"><div class="bytes"><span class="b">00</span><span class="b">06</span></div><div class="lbl">length 6</div></div>
+        <div class="seg"><div class="bytes"><span class="b">01</span></div><div class="lbl">unit</div></div>
+        <div class="seg pdu"><div class="bytes"><span class="b">06</span></div><div class="lbl">FC06</div></div>
+        <div class="seg pdu"><div class="bytes"><span class="b">00</span><span class="b">0A</span></div><div class="lbl">HR 10</div></div>
+        <div class="seg pdu"><div class="bytes"><span class="b">04</span><span class="b">D2</span></div><div class="lbl">1234</div></div>
+      </div>
+    </div>
+    <div class="frame-row">
+      <div class="frame-name">Reply</div>
+      <div class="frame">
+        <div class="seg"><div class="bytes"><span class="b">00</span><span class="b">01</span></div><div class="lbl">same ID</div></div>
+        <div class="seg"><div class="bytes"><span class="b">00</span><span class="b">00</span></div><div class="lbl">protocol</div></div>
+        <div class="seg"><div class="bytes"><span class="b">00</span><span class="b">06</span></div><div class="lbl">length 6</div></div>
+        <div class="seg"><div class="bytes"><span class="b">01</span></div><div class="lbl">unit</div></div>
+        <div class="seg pdu"><div class="bytes"><span class="b">06</span><span class="b">00</span><span class="b">0A</span><span class="b">04</span><span class="b">D2</span></div><div class="lbl">echo of the request PDU</div></div>
+      </div>
+    </div>
+  </div>
+  <ol class="steps">
+    <li><div><strong>CLI</strong> checks the PIN has 4 digits and calls <code>door.set_pin(0, 1234)</code>. <div class="file">__main__.py:71</div></div></li>
+    <li><div><strong>DoorClient</strong> computes <code>HR_PIN_BASE + 0 = 10</code> and calls <code>write_register(10, 1234)</code>. <div class="file">client.py:121</div></div></li>
+    <li><div><strong>pymodbus</strong> builds the 12-byte frame above and sends it over TCP.</div></li>
+    <li><div><strong>sim_main</strong>: <code>select()</code> wakes up, <code>recv()</code> appends the bytes to the client buffer. <code>serveFrames()</code> reads length 6, sees all 12 bytes are there, calls <code>map.setNow()</code> and then <code>processPdu()</code> with the 5 PDU bytes. <div class="file">sim_main.cpp:94</div></div></li>
+    <li><div><strong>ModbusPdu</strong>: byte 0 is <span class="mono">06</span>, so <code>writeSingleRegister()</code>. Length is 5, <code>be16(00 0A) = 10</code>, <code>be16(04 D2) = 1234</code>, calls <code>writeHolding(10, 1234)</code>. <div class="file">ModbusPdu.cpp:77</div></div></li>
+    <li><div><strong>DoorModbusMap</strong>: 10 is inside the PIN block 10–17, so <code>setPin(10 − 10 = 0, 1234, now)</code>. <div class="file">DoorModbusMap.cpp:86</div></div></li>
+    <li><div><strong>DoorController</strong>: slot below 8, PIN at most 9999, runs <code>tick()</code>, stores the PIN, logs <code>ConfigChanged</code> with data <span class="mono">0x100</span> (PIN slot 0), returns <code>true</code>. <div class="file">DoorController.cpp:133</div></div></li>
+    <li><div><strong>Back up</strong>: <code>true</code> becomes "no exception", the PDU layer echoes the request, <code>sim_main</code> wraps it with the same transaction ID and sends it. pymodbus matches the ID and <code>set_pin()</code> returns normally.</div></li>
+  </ol>
+</section>
+
+<section id="errors">
+  <h2><span class="n">8</span>The error path</h2>
+  <p>The same trip with PIN 12345, sent directly from Python so the CLI check is bypassed. Each layer translates the failure into its own language.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Layer</th><th>What it says</th></tr></thead>
+    <tbody>
+      <tr><td>DoorController</td><td><code>setPin</code> sees 12345 &gt; 9999 and returns <code>false</code>. Nothing is stored, nothing is logged.</td></tr>
+      <tr><td>DoorModbusMap</td><td><code>false</code> becomes <code>IllegalDataValue</code> (03).</td></tr>
+      <tr><td>ModbusPdu</td><td>Builds the 2-byte exception PDU <span class="mono">86 03</span>.</td></tr>
+      <tr><td>sim_main</td><td>Sends <span class="mono">00 01 00 00 00 03 01 86 03</span> (length 3 = unit + 2 PDU bytes).</td></tr>
+      <tr><td>pymodbus</td><td>Returns a response whose <code>isError()</code> is true.</td></tr>
+      <tr><td>DoorClient</td><td><code>_check()</code> raises <code>DoorError</code> with <code>exception_code = 3</code>. Tests assert on that code.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="limits">
+  <h2><span class="n">9</span>Limits and weak spots</h2>
+  <p>Known properties of this implementation. Each one is worth a test or a design decision.</p>
+  <div class="cards">
+    <div class="card"><h4>Partial FC16 write</h4><div class="meta"><span class="chip warn">design</span></div><p>FC16 writes registers one by one. If the third of five is rejected, the first two are already written, but the master receives an exception. A test pins this behaviour down.</p></div>
+    <div class="card"><h4>No access control</h4><div class="meta"><span class="chip bad">security</span></div><p>Any client can write coil 0 and open the door, and FC03 on HR 10–17 reads every PIN in clear text.</p></div>
+    <div class="card"><h4>Unit ID ignored</h4><div class="meta"><span class="chip">simulator</span></div><p>The TCP adapter answers every unit ID. On an RTU bus the address byte must match, or the device must stay silent.</p></div>
+    <div class="card"><h4>Sim hooks</h4><div class="meta"><span class="chip bad">security</span></div><p>HR 100 and 101 fake keypad and door sensor. They must answer exception 02 on real hardware, otherwise the master could fake a key press.</p></div>
+    <div class="card"><h4>Polling only</h4><div class="meta"><span class="chip warn">design</span></div><p>The door can't push events. The event window holds 8 entries; a master that polls too slowly loses events and has to detect the gap in sequence numbers.</p></div>
+    <div class="card"><h4>RTU not built yet</h4><div class="meta"><span class="chip warn">planned</span></div><p>CRC, address filtering and 3.5-character timing arrive with Stage B/C. Expect timing problems the TCP simulator can't show.</p></div>
+  </div>
+</section>
+
+<footer>
+  Source: <code>firmware/lib/door_core/ModbusPdu.*</code>, <code>DoorModbusMap.*</code>, <code>RegisterMap.h</code>, <code>firmware/src/sim/sim_main.cpp</code>, <code>python/door_master/</code>, <code>docs/register-map.md</code>. Written for the Stage A code on branch <code>tour-fixes</code>, 13 Dec 2026.
+</footer>
+</div>
+</body>
+</html>

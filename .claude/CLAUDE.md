@@ -23,6 +23,7 @@ cd python && .venv\Scripts\python -m pytest   # system tests (each test starts i
 - Hardware, sockets, clocks and console output belong in thin adapters (`src/sim/`, later `src/mega/`), never in `door_core`.
 - The register map exists in three places that must stay in sync: `RegisterMap.h`, `python/door_master/registers.py`, `docs/register-map.md`.
 - Registers 100–101 are simulation hooks; they must stay disabled on real hardware (`simHooks = false`).
+- Every Python test starts with a one-line docstring title in plain language, written for a PO rather than a developer (e.g. "Wrong PIN is denied and counted as a failed attempt"). It is shown as the title in the HTML report (`python/reports/report.html`). Parametrized tests get readable `ids=[...]`.
 
 ## How I work with you
 

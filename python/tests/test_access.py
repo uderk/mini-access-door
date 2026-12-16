@@ -2,56 +2,92 @@
 
 These tests use the `door` fixture: timers are 1 s unlock, 2 s lockout,
 2 s held-open, lockout after 3 wrong PINs.
+
+Each test checks the state BEFORE the action too, so it proves the action
+caused the change (and not a door that was already in the end state).
 """
 
 from door_master import EventCode, State
 
 
 def test_correct_pin_grants_access(door):
+    """Correct PIN unlocks the door and records who entered"""
     door.set_pin(3, 1234)
+    before = door.status()
+    assert before.state == State.LOCKED
+    assert before.lock_engaged
+    assert not before.led_green
+
     door.enter_pin("1234")
-    s = door.status()
-    assert s.state == State.UNLOCKED
-    assert not s.lock_engaged
-    assert s.led_green
+
+    after = door.status()
+    assert after.state == State.UNLOCKED
+    assert not after.lock_engaged
+    assert after.led_green
     event = door.latest_event()
     assert event.code == EventCode.ACCESS_GRANTED
     assert event.data == 3  # the user slot
 
 
 def test_door_relocks_after_unlock_time(door):
+    """Door locks again by itself after the unlock time"""
     door.set_pin(0, 1234)
     door.enter_pin("1234")
-    door.wait_for(lambda: door.state() == State.LOCKED, timeout=3)
+    assert door.state() == State.UNLOCKED  # before: open
+
+    door.wait_for(lambda: door.state() == State.LOCKED, timeout=3, what="door locks again")
+
     assert door.latest_event().code == EventCode.RELOCKED
 
 
 def test_wrong_pin_denied(door):
+    """Wrong PIN is denied and counted as a failed attempt"""
     door.set_pin(0, 1234)
+    before = door.status()
+    assert before.state == State.LOCKED
+    assert before.failed_attempts == 0
+
     door.enter_pin("4321")
-    assert door.state() == State.LOCKED
+
+    after = door.status()
+    assert after.state == State.LOCKED
+    assert after.failed_attempts == 1
     assert door.latest_event().code == EventCode.ACCESS_DENIED
-    assert door.status().failed_attempts == 1
 
 
 def test_pin_must_have_exactly_four_digits(door):
+    """PIN must be typed as exactly 4 digits, including leading zeros"""
     door.set_pin(0, 42)  # stored as 42, typed as "0042"
+    assert door.state() == State.LOCKED  # before
+
     door.enter_pin("42")
-    assert door.state() == State.LOCKED
+    assert door.state() == State.LOCKED  # 2 digits: denied
+
     door.enter_pin("0042")
-    assert door.state() == State.UNLOCKED
+    assert door.state() == State.UNLOCKED  # 4 digits: accepted
 
 
 def test_star_clears_the_entry(door):
+    """The * key clears a mistyped entry"""
     door.set_pin(0, 1234)
+    assert door.state() == State.LOCKED  # before
+
     door.press_keys("98*1234#")
+
     assert door.state() == State.UNLOCKED
 
 
 def test_lockout_and_recovery(door):
+    """Three wrong PINs block the keypad until the lockout time is over"""
     door.set_pin(0, 1234)
+    before = door.status()
+    assert before.state == State.LOCKED
+    assert before.failed_attempts == 0
+    assert not before.led_red
+
     for wrong in ("1111", "2222", "3333"):
         door.enter_pin(wrong)
+
     s = door.status()
     assert s.state == State.LOCKED_OUT
     assert s.led_red
@@ -60,26 +96,39 @@ def test_lockout_and_recovery(door):
     assert door.state() == State.LOCKED_OUT
     assert door.latest_event().code == EventCode.DENIED_LOCKED_OUT
 
-    door.wait_for(lambda: door.state() == State.LOCKED, timeout=4)
+    door.wait_for(lambda: door.state() == State.LOCKED, timeout=4, what="lockout ends")
     door.enter_pin("1234")
     assert door.state() == State.UNLOCKED
 
 
 def test_remote_unlock(door):
+    """Operator can unlock the door remotely"""
+    assert door.state() == State.LOCKED  # before
+
     door.remote_unlock()
+
     assert door.state() == State.UNLOCKED
     assert door.latest_event().code == EventCode.REMOTE_UNLOCK
 
 
 def test_removed_pin_no_longer_works(door):
+    """A deleted PIN no longer opens the door"""
     door.set_pin(0, 1234)
     door.set_pin(0, None)
-    door.enter_pin("1234")
+    assert door.get_pin(0) is None  # before: the slot really is empty
     assert door.state() == State.LOCKED
+
+    door.enter_pin("1234")
+
+    assert door.state() == State.LOCKED
+    assert door.latest_event().code == EventCode.ACCESS_DENIED
 
 
 def test_event_sequence_has_no_gaps(door):
-    """Implicit oracle: whatever happens, sequence numbers increase by exactly 1."""
+    """Event numbers never skip, whatever happens
+
+    Implicit oracle: whatever happens, sequence numbers increase by exactly 1.
+    """
     door.set_pin(0, 1234)
     door.enter_pin("1234")
     door.enter_pin("9999")

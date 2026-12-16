@@ -115,13 +115,13 @@ void test_remote_unlock_overrides_lockout() {
   TEST_ASSERT_EQUAL(EventCode::RemoteUnlock, latest(c).code);
 }
 
-void test_door_forced_when_opened_while_locked() {
+void test_door_forced_open_when_opened_while_locked() {
   DoorController c(0);
   c.setDoorOpen(true, 0);
-  TEST_ASSERT_EQUAL(EventCode::DoorForced, latest(c).code);
+  TEST_ASSERT_EQUAL(EventCode::DoorForcedOpen, latest(c).code);
 }
 
-void test_no_forced_event_when_opened_while_unlocked() {
+void test_no_forced_open_event_when_opened_while_unlocked() {
   DoorController c(0);
   c.setPin(0, 1234, 0);
   type(c, "1234#", 0);
@@ -176,6 +176,16 @@ void test_timers_survive_millis_wraparound() {
   TEST_ASSERT_EQUAL(State::Locked, c.state());
 }
 
+void test_event_seq_wraps_to_one_skipping_zero() {
+  DoorController c(0);  // PowerUp is event 1
+  for (uint32_t i = 0; i < 65534; ++i) c.setPin(0, 1234, 0);
+  TEST_ASSERT_EQUAL_UINT16(65535, c.eventSeq());
+  c.setPin(0, 1234, 0);  // one more: wraps, and 0 ("empty") is skipped
+  TEST_ASSERT_EQUAL_UINT16(1, c.eventSeq());
+  TEST_ASSERT_EQUAL_UINT16(1, c.eventSlot(1).seq);
+  TEST_ASSERT_EQUAL_UINT16(65535, c.eventSlot(65535 % kEventWindow).seq);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_starts_locked_with_power_up_event);
@@ -187,11 +197,12 @@ int main() {
   RUN_TEST(test_lockout_after_threshold_and_recovery);
   RUN_TEST(test_success_resets_failed_attempts);
   RUN_TEST(test_remote_unlock_overrides_lockout);
-  RUN_TEST(test_door_forced_when_opened_while_locked);
-  RUN_TEST(test_no_forced_event_when_opened_while_unlocked);
+  RUN_TEST(test_door_forced_open_when_opened_while_locked);
+  RUN_TEST(test_no_forced_open_event_when_opened_while_unlocked);
   RUN_TEST(test_held_open_reported_once);
   RUN_TEST(test_config_validation);
   RUN_TEST(test_event_window_keeps_newest_events);
   RUN_TEST(test_timers_survive_millis_wraparound);
+  RUN_TEST(test_event_seq_wraps_to_one_skipping_zero);
   return UNITY_END();
 }
