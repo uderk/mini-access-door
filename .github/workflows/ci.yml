@@ -1,5 +1,11 @@
-# Builds the device simulator and runs every test on each pull request and on main.
-# The HTML test report is attached to each run as a downloadable artifact.
+# CI pipeline for every pull request and for main.
+#
+#   1 Build device logic ──┬──> 2 Build simulator ──┬──> 4 System tests
+#                          └──> 3 C++ unit tests ───┘
+#
+# Each stage is a job on a fresh machine. Stages 2 and 3 run in parallel.
+# The simulator built in stage 2 is passed to stage 4 as an artifact, so the
+# system tests run against exactly the binary that was built.
 name: CI
 
 on:
@@ -8,41 +14,96 @@ on:
     branches: [main]
 
 jobs:
-  test:
-    name: Build and test (Stage A simulator)
+  build-device:
+    name: 1 · Build device logic
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-
+    timeout-minutes: 5
     steps:
       - name: Check out the code
         uses: actions/checkout@v5
 
+      # door_core must stay portable to the Arduino Mega: C++11, no exceptions,
+      # no RTTI, no warnings. Compiling it on its own with these flags checks that.
+      - name: Compile door_core as portable C++11 (warnings are errors)
+        working-directory: firmware/lib/door_core
+        run: |
+          for f in *.cpp; do
+            echo "compiling $f"
+            g++ -std=c++11 -pedantic -Wall -Wextra -Werror -fno-exceptions -fno-rtti -c "$f" -o /dev/null
+          done
+
+  build-simulator:
+    name: 2 · Build simulator
+    needs: build-device
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v5
+      - name: Set up Python (for PlatformIO)
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install PlatformIO
+        run: pip install platformio
+      - name: Build the Stage A simulator
+        working-directory: firmware
+        run: pio run -e sim
+      - name: Keep the simulator for the system tests
+        uses: actions/upload-artifact@v5
+        with:
+          name: simulator
+          path: firmware/.pio/build/sim/program
+          if-no-files-found: error
+          retention-days: 7
+
+  unit-tests:
+    name: 3 · C++ unit tests
+    needs: build-device
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v5
+      - name: Set up Python (for PlatformIO)
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install PlatformIO
+        run: pip install platformio
+      - name: Run the door logic and Modbus PDU tests
+        working-directory: firmware
+        run: pio test -e native
+
+  system-tests:
+    name: 4 · System tests
+    needs: [build-simulator, unit-tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v5
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
           python-version: "3.13"
           cache: pip
           cache-dependency-path: python/requirements.txt
-
-      - name: Install PlatformIO
-        run: pip install platformio
-
-      - name: C++ unit tests (door logic and Modbus PDU)
-        working-directory: firmware
-        run: pio test -e native
-
-      - name: Build the simulator
-        working-directory: firmware
-        run: pio run -e sim
-
-      - name: Install Python dependencies
+      - name: Install test dependencies
         working-directory: python
         run: pip install -r requirements.txt
-
-      - name: Python system tests against the simulator
+      - name: Get the simulator from stage 2
+        uses: actions/download-artifact@v5
+        with:
+          name: simulator
+          path: firmware/.pio/build/sim
+      - name: Make the simulator executable
+        run: chmod +x firmware/.pio/build/sim/program  # artifacts don't keep file permissions
+      - name: Run the system tests against the simulator
         working-directory: python
         run: python -m pytest
-
       - name: Upload the HTML test report
         if: always()  # especially when tests failed
         uses: actions/upload-artifact@v5
