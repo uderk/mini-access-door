@@ -45,6 +45,11 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           plugin_marketplaces: https://github.com/anthropics/claude-plugins-official.git
           plugins: code-review@claude-plugins-official
+          # Writes Claude's report (what it read, what it decided, and why it stopped)
+          # to the run's Summary page, so a run that posts nothing can still be checked.
+          # The repo is public, so the report is too; it holds only what the code shows.
+          # Not show_full_output: that logs command output too and can leak secrets.
+          display_report: true
           prompt: "/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}"
           # The plugin looks for CLAUDE.md in the repo root; this project keeps it in .claude/.
           claude_args: |
