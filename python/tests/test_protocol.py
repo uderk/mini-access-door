@@ -52,22 +52,42 @@ def test_invalid_pin_value_rejected(raw_door):
 
 def test_remote_unlock_coil_reads_back_zero(raw_door):
     """Remote unlock button always reads back as off"""
+    assert raw_door.state() == r.State.LOCKED  # before
+
     raw_door.remote_unlock()
-    rr = raw_door._client.read_coils(r.CO_REMOTE_UNLOCK, count=1)
-    assert not rr.isError()
-    assert rr.bits[0] is False
+
+    assert raw_door.state() == r.State.UNLOCKED  # the press did something...
+    assert raw_door.read_coils(r.CO_REMOTE_UNLOCK) == [False]  # ...but the button reads off
 
 
 def test_config_change_is_logged(raw_door):
     """Changing a setting is recorded in the event log"""
+    assert raw_door.get_config()["unlock_time_s"] == 5  # before: factory default
     seq = raw_door.status().event_seq
+
     raw_door.set_config("unlock_time_s", 7)
+
+    assert raw_door.get_config()["unlock_time_s"] == 7
     (event,) = raw_door.events(since=seq)
     assert event.code == r.EventCode.CONFIG_CHANGED
     assert event.data == r.HR_UNLOCK_TIME_S
 
 
+def test_event_window_overflow_is_reported(raw_door):
+    """When more than 8 events happen between two polls, the lost ones are counted"""
+    seq = raw_door.status().event_seq
+    for i in range(12):  # 12 events, but the device keeps only 8
+        raw_door.set_config("unlock_time_s", 10 + i)
+    events, lost = raw_door.poll_events(since=seq)
+    assert len(events) == r.EVENT_WINDOW
+    assert lost == 4
+    assert events[0].seq == seq + 5  # the 5th new event is the oldest one left
+
+
 def test_write_multiple_registers(raw_door):
     """Several PINs can be written in one request"""
+    assert [raw_door.get_pin(s) for s in range(3)] == [None, None, None]  # before: empty
+
     raw_door.write_registers(r.HR_PIN_BASE, [1111, 2222, 3333])
+
     assert [raw_door.get_pin(s) for s in range(3)] == [1111, 2222, 3333]

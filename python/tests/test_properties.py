@@ -7,10 +7,10 @@ All examples share one simulator (module scope), so each example first
 resets the device to a known state.
 """
 
-from hypothesis import HealthCheck, given, settings
+from hypothesis import assume, given, settings
 from hypothesis import strategies as st
 
-from door_master import EventCode
+from door_master import EventCode, State
 from door_master import registers as r
 
 pins = st.integers(min_value=0, max_value=9999)
@@ -19,14 +19,19 @@ slots = st.integers(min_value=0, max_value=r.MAX_USERS - 1)
 SETTINGS = settings(
     max_examples=25,
     deadline=None,  # network round-trips vary in time
-    suppress_health_check=[HealthCheck.function_scoped_fixture],
 )
 
 
 def reset(door):
-    """Clear all PINs and any lockout, so examples don't influence each other."""
+    """Clear all PINs and any lockout, so examples don't influence each other.
+
+    Known limitation: remote unlock is the only fast way to clear the failure
+    counter, so every example runs with the door UNLOCKED, never LOCKED.
+    PIN checking doesn't depend on that today; test_access.py covers LOCKED.
+    """
     door.write_registers(r.HR_PIN_BASE, [r.EMPTY_PIN] * r.MAX_USERS)
     door.remote_unlock()  # also resets the failed-attempt counter
+    assert door.state() == State.UNLOCKED  # make the assumption visible
 
 
 def try_pin(door, pin: int):
@@ -67,8 +72,7 @@ def test_adding_a_user_never_removes_access(shared_door, enrolled, new_slot, new
 
     Metamorphic relation: enrolling another user must not lock anyone out.
     """
-    if new_slot in enrolled:
-        return  # we want to ADD a user, not replace one
+    assume(new_slot not in enrolled)  # we want to ADD a user, not replace one
     reset(shared_door)
     for slot, pin in enrolled.items():
         shared_door.set_pin(slot, pin)
@@ -83,8 +87,7 @@ def test_adding_a_user_never_removes_access(shared_door, enrolled, new_slot, new
 @given(enrolled=st.dictionaries(slots, pins, max_size=4), attempt=pins)
 def test_unknown_pin_is_always_denied(shared_door, enrolled, attempt):
     """Any PIN that isn't enrolled is denied"""
-    if attempt in enrolled.values():
-        return
+    assume(attempt not in enrolled.values())
     reset(shared_door)
     for slot, pin in enrolled.items():
         shared_door.set_pin(slot, pin)

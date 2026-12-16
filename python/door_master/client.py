@@ -6,13 +6,19 @@ reads like "enter PIN 1234" instead of "write 0x31 to holding register 100".
 
 from __future__ import annotations
 
+import logging
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Callable
 
 from pymodbus.client import ModbusTcpClient
 
 from . import registers as r
+
+# Every action is logged in plain words at INFO ("set PIN slot 0 = 1234"),
+# the Modbus requests behind it at DEBUG ("FC06 write HR 10 = 1234").
+log = logging.getLogger("door")
 
 
 class DoorError(Exception):
@@ -23,6 +29,35 @@ class DoorError(Exception):
         self.exception_code = exception_code
 
 
+# Event sequence numbers run 1..65535 and then continue at 1 (0 means "empty slot").
+# Comparing them with < or > breaks at the wrap, so use these helpers instead.
+SEQ_MODULUS = 0xFFFF
+
+
+def seq_distance(older: int, newer: int) -> int:
+    """How many events `newer` comes after `older`, counted across the wrap."""
+    return (newer - older) % SEQ_MODULUS
+
+
+def is_newer(seq: int, reference: int) -> bool:
+    """True if `seq` came after `reference` (within half the sequence range)."""
+    return 0 < seq_distance(reference, seq) < SEQ_MODULUS // 2
+
+
+def next_seq(seq: int) -> int:
+    return 1 if seq == SEQ_MODULUS else seq + 1
+
+
+def newest_seq(seqs) -> int:
+    """The newest sequence number: the one no other number is newer than.
+
+    The window is not always a run of consecutive numbers: right after the
+    65535 -> 1 wrap, slot 0 keeps an older event until seq 8 overwrites it.
+    """
+    present = set(seqs)
+    return next(s for s in present if not any(is_newer(t, s) for t in present))
+
+
 @dataclass(frozen=True)
 class Event:
     seq: int
@@ -30,10 +65,25 @@ class Event:
     data: int
 
     def __str__(self) -> str:
-        text = f"#{self.seq:<5} {self.code.name}"
-        if self.data != r.NO_DATA:
-            text += f" data={self.data}"
-        return text
+        return f"#{self.seq:<5} {self.short()}"
+
+    def short(self) -> str:
+        """Event name plus what its data means, e.g. 'CONFIG_CHANGED PIN slot 3'."""
+        detail = self.data_text()
+        return f"{self.code.name} {detail}" if detail else self.code.name
+
+    def data_text(self) -> str:
+        if self.data == r.NO_DATA:
+            return ""
+        if self.code == r.EventCode.ACCESS_GRANTED:
+            return f"user slot {self.data}"
+        if self.code == r.EventCode.CONFIG_CHANGED:
+            if self.data >= 0x100:
+                return f"PIN slot {self.data - 0x100}"
+            names = list(r.CONFIG_REGISTERS)
+            if self.data < len(names):
+                return names[self.data]
+        return f"data={self.data}"
 
 
 @dataclass(frozen=True)
@@ -51,6 +101,20 @@ class Status:
 class DoorClient:
     def __init__(self, host: str = "127.0.0.1", port: int = 5020, timeout: float = 2.0):
         self._client = ModbusTcpClient(host, port=port, timeout=timeout, retries=1)
+        self._depth = 0  # > 0 while inside another logged action: log details at DEBUG only
+
+    # ---- logging -------------------------------------------------------------
+    def _log(self, message: str, *args) -> None:
+        log.log(logging.INFO if self._depth == 0 else logging.DEBUG, message, *args)
+
+    @contextmanager
+    def _quiet(self):
+        """Calls made inside are part of one logged action, so they log at DEBUG."""
+        self._depth += 1
+        try:
+            yield
+        finally:
+            self._depth -= 1
 
     # ---- connection --------------------------------------------------------
     def connect(self) -> bool:
@@ -68,42 +132,61 @@ class DoorClient:
         self.close()
 
     # ---- low level ---------------------------------------------------------
-    @staticmethod
-    def _check(result, what: str):
+    def _check(self, result, what: str):
         if result.isError():
             code = getattr(result, "exception_code", None)
+            try:
+                reason = f"{code:02d} {r.ModbusExceptionCode(code).name.lower().replace('_', ' ')}"
+            except (TypeError, ValueError):
+                reason = str(result)
+            log.info("device refused %s: exception %s", what, reason)  # always visible
             raise DoorError(f"{what} failed: {result}", code)
         return result
 
     def read_input_registers(self, address: int, count: int = 1) -> list[int]:
-        rr = self._client.read_input_registers(address, count=count)
-        return self._check(rr, f"read IR {address}+{count}").registers
+        values = self._check(self._client.read_input_registers(address, count=count), f"read IR {address}").registers
+        self._log("FC04 read IR %d..%d -> %s", address, address + count - 1, values)
+        return values
 
     def read_holding_registers(self, address: int, count: int = 1) -> list[int]:
-        rr = self._client.read_holding_registers(address, count=count)
-        return self._check(rr, f"read HR {address}+{count}").registers
+        values = self._check(self._client.read_holding_registers(address, count=count), f"read HR {address}").registers
+        self._log("FC03 read HR %d..%d -> %s", address, address + count - 1, values)
+        return values
 
     def write_register(self, address: int, value: int) -> None:
-        self._check(self._client.write_register(address, value), f"write HR {address}")
+        self._check(self._client.write_register(address, value), f"write HR {address} = {value}")
+        self._log("FC06 write HR %d = %d", address, value)
 
     def write_registers(self, address: int, values: list[int]) -> None:
-        self._check(self._client.write_registers(address, values), f"write HR {address}+")
+        self._check(self._client.write_registers(address, values), f"write HR {address}.. = {values}")
+        self._log("FC16 write HR %d..%d = %s", address, address + len(values) - 1, values)
 
     def read_discrete_inputs(self, address: int, count: int = 1) -> list[bool]:
-        rr = self._client.read_discrete_inputs(address, count=count)
-        return self._check(rr, f"read DI {address}+{count}").bits[:count]
+        bits = self._check(self._client.read_discrete_inputs(address, count=count), f"read DI {address}").bits[:count]
+        self._log("FC02 read DI %d..%d -> %s", address, address + count - 1, [int(b) for b in bits])
+        return bits
+
+    def read_coils(self, address: int, count: int = 1) -> list[bool]:
+        bits = self._check(self._client.read_coils(address, count=count), f"read coil {address}").bits[:count]
+        self._log("FC01 read coil %d..%d -> %s", address, address + count - 1, [int(b) for b in bits])
+        return bits
 
     def write_coil(self, address: int, value: bool) -> None:
-        self._check(self._client.write_coil(address, value), f"write coil {address}")
+        self._check(self._client.write_coil(address, value), f"write coil {address} = {int(value)}")
+        self._log("FC05 write coil %d = %d", address, int(value))
 
     # ---- device level ------------------------------------------------------
     def firmware_version(self) -> int:
-        return self.read_input_registers(r.IR_FW_VERSION)[0]
+        with self._quiet():
+            version = self.read_input_registers(r.IR_FW_VERSION)[0]
+        self._log("firmware version is %d.%d", version >> 8, version & 0xFF)
+        return version
 
     def status(self) -> Status:
-        ir = self.read_input_registers(r.IR_STATE, 3)  # state, failed attempts, event seq
-        di = self.read_discrete_inputs(0, r.DI_COUNT)
-        return Status(
+        with self._quiet():
+            ir = self.read_input_registers(r.IR_STATE, 3)  # state, failed attempts, event seq
+            di = self.read_discrete_inputs(0, r.DI_COUNT)
+        s = Status(
             state=r.State(ir[0]),
             failed_attempts=ir[1],
             event_seq=ir[2],
@@ -113,58 +196,127 @@ class DoorClient:
             led_green=di[r.DI_LED_GREEN],
             led_red=di[r.DI_LED_RED],
         )
+        self._log(
+            "status snapshot: state=%s | lock=%s | door=%s | green LED=%s | red LED=%s | failed attempts=%d | last event=#%d",
+            s.state.name, "engaged" if s.lock_engaged else "released", "open" if s.door_open else "closed",
+            "on" if s.led_green else "off", "on" if s.led_red else "off", s.failed_attempts, s.event_seq,
+        )
+        return s
 
     def state(self) -> r.State:
-        return r.State(self.read_input_registers(r.IR_STATE)[0])
+        with self._quiet():
+            state = r.State(self.read_input_registers(r.IR_STATE)[0])
+        self._log("state is %s", state.name)
+        return state
 
     def set_pin(self, slot: int, pin: int | None) -> None:
-        self.write_register(r.HR_PIN_BASE + slot, r.EMPTY_PIN if pin is None else pin)
+        self._log("set PIN slot %d = %s", slot, "empty" if pin is None else pin)
+        with self._quiet():
+            self.write_register(r.HR_PIN_BASE + slot, r.EMPTY_PIN if pin is None else pin)
 
     def get_pin(self, slot: int) -> int | None:
-        value = self.read_holding_registers(r.HR_PIN_BASE + slot)[0]
-        return None if value == r.EMPTY_PIN else value
+        with self._quiet():
+            value = self.read_holding_registers(r.HR_PIN_BASE + slot)[0]
+        pin = None if value == r.EMPTY_PIN else value
+        self._log("PIN slot %d is %s", slot, "empty" if pin is None else pin)
+        return pin
 
     def set_config(self, name: str, value: int) -> None:
-        self.write_register(r.CONFIG_REGISTERS[name], value)
+        self._log("set %s = %d", name, value)
+        with self._quiet():
+            self.write_register(r.CONFIG_REGISTERS[name], value)
 
     def get_config(self) -> dict[str, int]:
-        values = self.read_holding_registers(0, len(r.CONFIG_REGISTERS))
-        return dict(zip(r.CONFIG_REGISTERS, values))
+        with self._quiet():
+            values = self.read_holding_registers(0, len(r.CONFIG_REGISTERS))
+        config = dict(zip(r.CONFIG_REGISTERS, values))
+        self._log("config is %s", ", ".join(f"{k}={v}" for k, v in config.items()))
+        return config
 
     def remote_unlock(self) -> None:
-        self.write_coil(r.CO_REMOTE_UNLOCK, True)
+        self._log("remote unlock")
+        with self._quiet():
+            self.write_coil(r.CO_REMOTE_UNLOCK, True)
 
     # ---- simulation hooks (only on the simulator) -------------------------
     def press_keys(self, keys: str) -> None:
-        for key in keys:
-            self.write_register(r.HR_SIM_KEYPAD, ord(key))
+        self._log("keypad: %s", keys)
+        with self._quiet():
+            for key in keys:
+                self.write_register(r.HR_SIM_KEYPAD, ord(key))
 
     def enter_pin(self, pin: str) -> None:
         """Types the PIN followed by '#'. Pass a string to keep leading zeros."""
         self.press_keys(f"{pin}#")
 
     def set_door_open(self, open_: bool) -> None:
-        self.write_register(r.HR_SIM_DOOR_SENSOR, 1 if open_ else 0)
+        self._log("door sensor: %s", "open" if open_ else "closed")
+        with self._quiet():
+            self.write_register(r.HR_SIM_DOOR_SENSOR, 1 if open_ else 0)
 
     # ---- events ------------------------------------------------------------
     def events(self, since: int = 0) -> list[Event]:
-        """Events newer than `since` that are still in the device's window, oldest first."""
+        """Events newer than `since` that are still in the device's window, oldest first.
+
+        `since=0` means all events in the window. Works across the 65535 -> 1 wrap.
+        """
+        return self.poll_events(since)[0]
+
+    def poll_events(self, since: int = 0) -> tuple[list[Event], int]:
+        """Like events(), plus how many events after `since` are already gone."""
+        with self._quiet():
+            events, lost = self._read_events(since)
+        listed = ", ".join(f"#{e.seq} {e.short()}" for e in events) or "none"
+        self._log("events after #%d: %s%s", since, listed, f" ({lost} lost)" if lost else "")
+        return events, lost
+
+    def _read_events(self, since: int) -> tuple[list[Event], int]:
+        """Reads the event window; see poll_events.
+
+        The device keeps only the last 8 events. If more than 8 happened since
+        the last poll, the oldest ones were overwritten; the second value says
+        how many, so the caller can report the gap instead of missing it.
+        """
         count = r.EVENT_WINDOW * r.IR_EVENT_REGS_PER_SLOT
         regs = self.read_input_registers(r.IR_EVENT_BASE, count)
-        events = []
-        for i in range(0, count, r.IR_EVENT_REGS_PER_SLOT):
-            seq, code, data = regs[i : i + 3]
-            if seq != 0 and seq > since:
-                events.append(Event(seq, r.EventCode(code), data))
-        return sorted(events, key=lambda e: e.seq)
+        window = [
+            Event(regs[i], r.EventCode(regs[i + 1]), regs[i + 2])
+            for i in range(0, count, r.IR_EVENT_REGS_PER_SLOT)
+            if regs[i] != 0
+        ]
+        if not window:
+            return [], 0
+        newest = newest_seq(e.seq for e in window)
+        window.sort(key=lambda e: seq_distance(e.seq, newest), reverse=True)  # oldest first
+        if since == 0:
+            return window, 0
+        new = [e for e in window if is_newer(e.seq, since)]
+        if not new:
+            return [], 0
+        lost = seq_distance(since, newest) - len(new)  # happened after `since` but not in the window
+        return new, lost
 
     def latest_event(self) -> Event:
-        return self.events()[-1]
+        with self._quiet():
+            event = self.events()[-1]
+        self._log("latest event: #%d %s", event.seq, event.short())
+        return event
 
-    def wait_for(self, condition: Callable[[], bool], timeout: float = 5.0, poll: float = 0.05) -> None:
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            if condition():
-                return
-            time.sleep(poll)
-        raise TimeoutError(f"condition not met within {timeout} s")
+    def wait_for(
+        self, condition: Callable[[], bool], timeout: float = 5.0, poll: float = 0.05, what: str = "condition"
+    ) -> None:
+        """Polls `condition` until it returns True; `what` describes it in the log."""
+        self._log("waiting up to %.1f s for: %s", timeout, what)
+        start = time.monotonic()
+        met = False
+        with self._quiet():  # the repeated polls go to DEBUG
+            while time.monotonic() - start < timeout:
+                if condition():
+                    met = True
+                    break
+                time.sleep(poll)
+        elapsed = time.monotonic() - start
+        if not met:
+            self._log("gave up after %.2f s: %s", elapsed, what)
+            raise TimeoutError(f"{what}: not met within {timeout} s")
+        self._log("done after %.2f s: %s", elapsed, what)
