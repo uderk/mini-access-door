@@ -33,6 +33,8 @@ This is the **ports and adapters** pattern. The logic is tested once, quickly, w
 4. **The event window holds only 8 events.** If the master polls too slowly, events are lost. The simulator console prints a warning when that happens. How would you detect it from the master side? (Hint: gaps in `seq`.)
 5. **16-bit sequence numbers wrap** after 65 535 events. `DoorClient.events(since=...)` does not handle the wrap yet.
 
+6. **No fresh device outside the simulator.** On the simulator, the `door` fixture starts a new process for every test, so each test starts in factory state. On Wokwi or the real Mega (`DOOR_TARGET=host:port`) it connects to a device that is already running and resets nothing: every test inherits the previous test's PINs, config, state and event log. Before Stage C the fixture needs a "reset to factory state" step for those targets (a reset command? a power cycle? restoring every register?), or the tests stop being independent there.
+
 ## 4. Exercises
 
 **Exercise A1: find the missing timeout (bug hunt).**
