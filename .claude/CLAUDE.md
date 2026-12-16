@@ -10,12 +10,15 @@ The same Python test suite must run against every stage; differences between sta
 cd firmware && pio test -e native       # C++ unit tests
 cd firmware && pio run -e sim           # build simulator -> .pio/build/sim/program.exe
 cd python && .venv\Scripts\python -m pytest   # system tests (each test starts its own simulator)
+cd python && .venv\Scripts\ruff check --fix . && .venv\Scripts\ruff format .   # Python lint + format
+cd firmware && cppcheck --std=c++11 --enable=warning,style,performance,portability --inline-suppr --error-exitcode=1 --quiet lib/door_core src test
 ```
 
 - `pio` may not be on PATH: use `%USERPROFILE%\.platformio\penv\Scripts\pio.exe`.
 - GCC is MinGW (WinLibs, installed via winget). Shells started before the install don't have it on PATH: reload PATH from the registry.
 - A running `program.exe` locks the build output: stop it before rebuilding.
 - Run the tests after every change to `firmware/lib/door_core` or `python/`.
+- CI also runs ruff and cppcheck (stage 0); run them before pushing. Silence a false positive only with a comment saying why.
 - Tests run in random order (`pytest-randomly`); the run prints its seed. Replay the same order with
   `--randomly-seed=<seed>` (or `--randomly-seed=last`); compare with the file order using `-p no:randomly`.
 - Run against another device: `DOOR_TARGET=host:port`. Tests marked `sim_only` are skipped there.

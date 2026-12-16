@@ -60,10 +60,9 @@ class Simulator:
             pytest.exit(f"simulator not found: {exe}\nBuild it first: cd firmware && pio run -e sim", 2)
         self.port = _free_port()
         self.log_path = log_path
-        self._log = open(log_path, "w")
-        self.proc = subprocess.Popen(
-            [str(exe), "--port", str(self.port)], stdout=self._log, stderr=subprocess.STDOUT
-        )
+        # Open for the simulator's whole life, closed in stop(): a `with` block can't span that.
+        self._log = open(log_path, "w")  # noqa: SIM115
+        self.proc = subprocess.Popen([str(exe), "--port", str(self.port)], stdout=self._log, stderr=subprocess.STDOUT)
         self._wait_until_listening()
 
     def _wait_until_listening(self, timeout: float = 5.0) -> None:

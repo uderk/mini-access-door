@@ -8,9 +8,9 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Callable
 
 from pymodbus.client import ModbusTcpClient
 
@@ -123,7 +123,7 @@ class DoorClient:
     def close(self) -> None:
         self._client.close()
 
-    def __enter__(self) -> "DoorClient":
+    def __enter__(self) -> DoorClient:
         if not self.connect():
             raise DoorError("cannot connect to the door")
         return self
@@ -197,9 +197,15 @@ class DoorClient:
             led_red=di[r.DI_LED_RED],
         )
         self._log(
-            "status snapshot: state=%s | lock=%s | door=%s | green LED=%s | red LED=%s | failed attempts=%d | last event=#%d",
-            s.state.name, "engaged" if s.lock_engaged else "released", "open" if s.door_open else "closed",
-            "on" if s.led_green else "off", "on" if s.led_red else "off", s.failed_attempts, s.event_seq,
+            "status snapshot: state=%s | lock=%s | door=%s | green LED=%s | red LED=%s"
+            " | failed attempts=%d | last event=#%d",
+            s.state.name,
+            "engaged" if s.lock_engaged else "released",
+            "open" if s.door_open else "closed",
+            "on" if s.led_green else "off",
+            "on" if s.led_red else "off",
+            s.failed_attempts,
+            s.event_seq,
         )
         return s
 
@@ -235,7 +241,7 @@ class DoorClient:
     def get_config(self) -> dict[str, int]:
         with self._quiet():
             values = self.read_holding_registers(0, len(r.CONFIG_REGISTERS))
-        config = dict(zip(r.CONFIG_REGISTERS, values))
+        config = dict(zip(r.CONFIG_REGISTERS, values, strict=True))
         self._log("config is %s", ", ".join(f"{k}={v}" for k, v in config.items()))
         return config
 

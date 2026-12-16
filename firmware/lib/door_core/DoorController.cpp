@@ -130,11 +130,11 @@ void DoorController::setDoorOpen(bool open, uint32_t nowMs) {
   }
 }
 
-bool DoorController::setPin(uint8_t slot, uint16_t pin, uint32_t nowMs) {
+bool DoorController::setPin(uint8_t slot, uint16_t newPin, uint32_t nowMs) {
   if (slot >= kMaxUsers) return false;
-  if (pin > 9999 && pin != kEmptyPin) return false;
+  if (newPin > 9999 && newPin != kEmptyPin) return false;
   tick(nowMs);
-  pins_[slot] = pin;
+  pins_[slot] = newPin;
   log(EventCode::ConfigChanged, static_cast<uint16_t>(0x100 + slot));
   return true;
 }

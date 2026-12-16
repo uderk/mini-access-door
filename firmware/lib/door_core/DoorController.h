@@ -73,7 +73,7 @@ class DoorController {
 
   // ---- Configuration ------------------------------------------------------
   // Both return false if the value is out of range; nothing changes then.
-  bool setPin(uint8_t slot, uint16_t pin, uint32_t nowMs);  // 0..9999 or kEmptyPin
+  bool setPin(uint8_t slot, uint16_t newPin, uint32_t nowMs);  // 0..9999 or kEmptyPin
   bool setConfig(ConfigField field, uint16_t value, uint32_t nowMs);
   uint16_t pin(uint8_t slot) const;
   uint16_t config(ConfigField field) const;

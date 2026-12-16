@@ -1,0 +1,2 @@
+# Tools for development and CI, not needed to run the tests.
+ruff==0.17.7        # lint + format: ruff check --fix . && ruff format .

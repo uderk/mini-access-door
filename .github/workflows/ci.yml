@@ -3,6 +3,8 @@
 #   1 Build device logic ──┬──> 2 Build simulator ──┬──> 4 System tests
 #                          └──> 3 C++ unit tests ───┘
 #
+#   0 Static checks  (runs alongside, needs nothing: ruff for Python, cppcheck for C++)
+#
 # Each stage is a job on a fresh machine. Stages 2 and 3 run in parallel.
 # The simulator built in stage 2 is passed to stage 4 as an artifact, so the
 # system tests run against exactly the binary that was built.
@@ -14,6 +16,41 @@ on:
     branches: [main]
 
 jobs:
+  static-checks:
+    name: 0 · Static checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v5
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      # ruff is pinned in requirements-dev.txt, so a new release can't turn CI red
+      # on its own. cppcheck comes from Ubuntu and changes only with the runner image.
+      - name: Install ruff and cppcheck
+        run: |
+          pip install -r python/requirements-dev.txt
+          sudo apt-get update -qq && sudo apt-get install -y -qq cppcheck
+      # Rules live in python/ruff.toml. Locally: ruff check --fix . && ruff format .
+      - name: Python lint (ruff check)
+        working-directory: python
+        run: ruff check --output-format=github .
+      - name: Python formatting (ruff format --check)
+        working-directory: python
+        run: ruff format --check --diff .
+      # Finds bugs the compiler doesn't: out-of-bounds access, uninitialised
+      # variables, always-true conditions. A false positive is silenced on the
+      # line before it with `// cppcheck-suppress <id>` and a comment saying why.
+      - name: C++ static analysis (cppcheck)
+        working-directory: firmware
+        run: |
+          cppcheck --version
+          cppcheck --std=c++11 --enable=warning,style,performance,portability \
+            --inline-suppr --error-exitcode=1 --quiet \
+            --template=gcc lib/door_core src test
+
   build-device:
     name: 1 · Build device logic
     runs-on: ubuntu-latest
