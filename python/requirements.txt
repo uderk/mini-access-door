@@ -2,3 +2,4 @@ pymodbus>=3.10,<4   # 3.10+ uses the device_id= argument
 pytest>=8
 pytest-html>=4      # HTML report: python -m pytest, then open reports/report.html
 hypothesis>=6
+pytest-randomly>=3   # random test order on every run: finds tests that depend on each other
