@@ -11,6 +11,7 @@ found a difference between simulation and reality, which is the point of Stage C
 
 from __future__ import annotations
 
+import html
 import os
 import socket
 import subprocess
@@ -121,3 +122,39 @@ def shared_door(tmp_path_factory):
     yield client
     client.close()
     stop()
+
+
+# ---- HTML report (pytest-html) ---------------------------------------------
+# The first line of each test's docstring is its human-readable title.
+# The html hooks are optional, so the suite still runs without pytest-html.
+
+
+def _title(item) -> str:
+    func = getattr(item, "function", None)
+    doc = ((func.__doc__ if func else None) or "").strip()
+    title = doc.splitlines()[0] if doc else item.name
+    callspec = getattr(item, "callspec", None)
+    if callspec is not None:
+        title += f" ({callspec.id})"
+    return title
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    outcome = yield
+    outcome.get_result().title = _title(item)
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_html_report_title(report):
+    report.title = "Mini Access Door: system tests"
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_html_results_table_header(cells):
+    cells.insert(1, "<th>Title</th>")
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_html_results_table_row(report, cells):
+    cells.insert(1, f"<td>{html.escape(getattr(report, 'title', ''))}</td>")

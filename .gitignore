@@ -1,5 +1,6 @@
 firmware/.pio/
 python/.venv/
+python/reports/
 __pycache__/
 .pytest_cache/
 .hypothesis/

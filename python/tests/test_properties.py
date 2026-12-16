@@ -39,7 +39,10 @@ def try_pin(door, pin: int):
 @SETTINGS
 @given(pin=pins, slot=slots)
 def test_revoke_then_regrant_equals_never_revoked(shared_door, pin, slot):
-    """Metamorphic relation: set -> revoke -> set gives the same result as just set."""
+    """Deleting and re-adding a PIN works as if it was never deleted
+
+    Metamorphic relation: set -> revoke -> set gives the same result as just set.
+    """
     reset(shared_door)
     shared_door.set_pin(slot, pin)
     direct = try_pin(shared_door, pin)
@@ -60,7 +63,10 @@ def test_revoke_then_regrant_equals_never_revoked(shared_door, pin, slot):
     new_pin=pins,
 )
 def test_adding_a_user_never_removes_access(shared_door, enrolled, new_slot, new_pin):
-    """Metamorphic relation: enrolling another user must not lock anyone out."""
+    """Adding a new user never locks out existing users
+
+    Metamorphic relation: enrolling another user must not lock anyone out.
+    """
     if new_slot in enrolled:
         return  # we want to ADD a user, not replace one
     reset(shared_door)
@@ -76,6 +82,7 @@ def test_adding_a_user_never_removes_access(shared_door, enrolled, new_slot, new
 @SETTINGS
 @given(enrolled=st.dictionaries(slots, pins, max_size=4), attempt=pins)
 def test_unknown_pin_is_always_denied(shared_door, enrolled, attempt):
+    """Any PIN that isn't enrolled is denied"""
     if attempt in enrolled.values():
         return
     reset(shared_door)
