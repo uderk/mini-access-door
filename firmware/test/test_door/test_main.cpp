@@ -176,6 +176,16 @@ void test_timers_survive_millis_wraparound() {
   TEST_ASSERT_EQUAL(State::Locked, c.state());
 }
 
+void test_event_seq_wraps_to_one_skipping_zero() {
+  DoorController c(0);  // PowerUp is event 1
+  for (uint32_t i = 0; i < 65534; ++i) c.setPin(0, 1234, 0);
+  TEST_ASSERT_EQUAL_UINT16(65535, c.eventSeq());
+  c.setPin(0, 1234, 0);  // one more: wraps, and 0 ("empty") is skipped
+  TEST_ASSERT_EQUAL_UINT16(1, c.eventSeq());
+  TEST_ASSERT_EQUAL_UINT16(1, c.eventSlot(1).seq);
+  TEST_ASSERT_EQUAL_UINT16(65535, c.eventSlot(65535 % kEventWindow).seq);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_starts_locked_with_power_up_event);
@@ -193,5 +203,6 @@ int main() {
   RUN_TEST(test_config_validation);
   RUN_TEST(test_event_window_keeps_newest_events);
   RUN_TEST(test_timers_survive_millis_wraparound);
+  RUN_TEST(test_event_seq_wraps_to_one_skipping_zero);
   return UNITY_END();
 }
