@@ -233,6 +233,12 @@ class DoorClient:
         with self._quiet():
             self.write_registers(r.HR_PIN_BASE, [r.EMPTY_PIN] * r.MAX_USERS)
 
+    def clear_pin_range(self, first: int, count: int) -> None:
+        """Empties `count` PIN slots starting at slot `first`."""
+        self._log("clear PIN slots %d..%d", first, first + count - 1)
+        with self._quiet():
+            self.write_registers(r.HR_PIN_BASE + first, [r.EMPTY_PIN] * (count - 1))
+
     def set_config(self, name: str, value: int) -> None:
         self._log("set %s = %d", name, value)
         with self._quiet():
