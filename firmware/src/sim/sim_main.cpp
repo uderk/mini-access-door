@@ -85,6 +85,8 @@ void printEventData(const door::Event& e) {
 void printNewEvents(const door::DoorController& c, uint16_t& lastPrinted) {
   while (lastPrinted != c.eventSeq()) {
     uint16_t next = static_cast<uint16_t>(lastPrinted + 1);
+    // cppcheck thinks next > 0 here, but 65535 + 1 wraps to 0 in the cast; seq 0 is never used.
+    // cppcheck-suppress knownConditionTrueFalse
     if (next == 0) next = 1;
     const door::Event e = c.eventSlot(static_cast<uint8_t>(next % door::kEventWindow));
     if (e.seq != next) {
@@ -243,7 +245,7 @@ int main(int argc, char** argv) {
     if (!quiet) printNewEvents(controller, lastPrinted);
   }
 
-  for (Client& c : clients) closeSocket(c.sock);
+  for (const Client& c : clients) closeSocket(c.sock);
   closeSocket(listener);
 #ifdef _WIN32
   WSACleanup();

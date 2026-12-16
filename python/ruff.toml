@@ -1,0 +1,9 @@
+# Ruff: Python linter and formatter. CI runs `ruff check` and `ruff format --check`.
+line-length = 120
+target-version = "py313"
+extend-exclude = [".venv", "reports"]
+
+[lint]
+# E/W pycodestyle, F pyflakes (real bugs: undefined names, unused imports),
+# I import order, B bugbear (likely bugs), UP modern syntax, SIM simplifications.
+select = ["E", "W", "F", "I", "B", "UP", "SIM"]
