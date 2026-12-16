@@ -19,20 +19,82 @@ cd firmware && cppcheck --std=c++11 --enable=warning,style,performance,portabili
 - A running `program.exe` locks the build output: stop it before rebuilding.
 - Run the tests after every change to `firmware/lib/door_core` or `python/`.
 - CI also runs ruff and cppcheck (stage 0); run them before pushing. Silence a false positive only with a comment saying why.
+- Tests run in random order (`pytest-randomly`); the run prints its seed. Replay the same order with
+  `--randomly-seed=<seed>` (or `--randomly-seed=last`); compare with the file order using `-p no:randomly`.
+- Run against another device: `DOOR_TARGET=host:port`. Tests marked `sim_only` are skipped there.
 
 ## Rules for this codebase
 
 - `firmware/lib/door_core` must stay portable to the Arduino Mega (AVR): C++11, no STL, no exceptions, no heap allocation, no hardware or OS calls. Time comes in as `nowMs` parameters.
 - Hardware, sockets, clocks and console output belong in thin adapters (`src/sim/`, later `src/mega/`), never in `door_core`.
-- The register map exists in three places that must stay in sync: `RegisterMap.h`, `python/door_master/registers.py`, `docs/register-map.md`.
 - Registers 100–101 are simulation hooks; they must stay disabled on real hardware (`simHooks = false`).
-- Every Python test starts with a one-line docstring title in plain language, written for a PO rather than a developer (e.g. "Wrong PIN is denied and counted as a failed attempt"). It is shown as the title in the HTML report (`python/reports/report.html`). Parametrized tests get readable `ids=[...]`.
+
+## Review rules
+
+The AI reviewer checks every pull request against these rules, and so should anyone writing code here.
+All of them are must-rules.
+
+### Tests and reports (python/tests)
+
+1. Every test has a docstring whose first line is a plain-language title that someone who doesn't read code
+   can follow: it describes behaviour ("Wrong PIN is denied and counted as a failed attempt"), with no
+   register numbers, hex values or function names. This applies to protocol tests too. It becomes the Title
+   column of the HTML report.
+2. Test function names describe the same behaviour as the title, in words: `test_wrong_pin_denied`,
+   not `test_1` or `test_fc06_hr_10`. The same applies to C++ unit tests.
+3. Parametrized tests have readable `ids=` ("unlock time 0 s"), never the default `value0-value1`.
+   Hypothesis tests generate their cases and need no ids.
+4. Every action the test is about is checked before and after, so the report reads before → action → after.
+   Setup steps don't need it; in a chain, one step's after-check is the next step's before-check.
+5. Steps go through DoorClient helpers, which log in words. Raw register reads and writes belong only in
+   `test_protocol.py`.
+6. Codes are shown and asserted as names (`State`, `EventCode`), never as bare numbers like `data=259`.
+7. No fixed `time.sleep()` in tests to wait for the device: use `door.wait_for(..., what="...")`. The only
+   exception is a check that something does *not* happen within a time; it needs a comment saying why.
+8. Tests stay target-independent: they reach the device only through DoorClient helpers and the fixtures.
+   Setting normal registers (config, PINs) through helpers is fine on every target. Simulation inputs
+   (registers 100 and up) each get a DoorClient helper; tests never write them directly. A test that only
+   makes sense on the simulator (fault injection, timing tricks) is marked `@pytest.mark.sim_only` so it is
+   skipped on other targets. No Windows paths, simulator file names or simulator console output in tests.
+
+### Tests are independent
+
+9. Each test creates its own preconditions, itself or through the fixtures it requests. It never relies on
+   what another test did.
+10. A test passes alone and in any order. Random order (`pytest-randomly`) stays on in `pytest.ini` and CI;
+    turning it off or pinning a seed is not allowed.
+11. Tests share things only through fixtures (with the scope they need), never through module variables that
+    a fixture or a test sets. Shared objects are read-only; one that tests change needs a reset before each
+    use (see `shared_door`). Module-level constants are fine if nothing changes them. Files a test writes go
+    to its own `tmp_path`.
+12. Device tests use the `door` or `raw_door` fixture, never their own simulator or `DoorClient`: each test
+    gets a fresh device and its log in the report. Cleanup lives in fixtures, never at the end of a test,
+    so it also runs when the test fails.
+13. The only exception to a fresh device is `shared_door`, and only for Hypothesis tests. Every example starts
+    with the shared reset from `conftest.py` (`reset_shared_door()`), whose docstring says what it does not
+    reset. These tests have no device log per example; Hypothesis reports the failing example instead.
+
+### Changes
+
+14. New or changed behaviour comes with tests in the same PR: `door_core` gets a C++ unit test, behaviour
+    visible over Modbus also gets a system test, and `DoorClient` logic gets a Python test. A bug fix comes
+    with a test that reproduces the bug: it sets up the scenario that was broken and asserts the correct
+    behaviour. A refactoring keeps the existing tests and their assertions unchanged.
+15. A change to the register map updates all three copies in the same PR: `RegisterMap.h`,
+    `python/door_master/registers.py`, `docs/register-map.md`. A change in what a register or event means
+    also updates `docs/register-map.md`.
+
+### Not findings
+
+16. Bugs described as exercises in `docs/learning-notes.md` (e.g. A1, no keypad entry timeout) are known and
+    intentional: don't report them. A PR that fixes one is reviewed normally.
 
 ## How I work with you
 
 - This is a learning project. I want to understand the code, not just receive it: explain the why, and keep explanations in full sentences even when replies are otherwise short.
 - The exercises in `docs/learning-notes.md` are mine to solve. Don't fix the bugs they describe (e.g. A1, missing keypad entry timeout) unless I ask; give hints if I ask for help.
 - Ask before larger design changes. Commit only when I ask.
+- For a bug fix, push the test first and let CI go red, then push the fix: the PR's check history shows the test catches the bug.
 - Never push to `main`. Create branches and push them to the remote yourself.
 - I open the pull requests. Create a PR only when I explicitly ask for it; otherwise push the branch and give me the link to open one.
 

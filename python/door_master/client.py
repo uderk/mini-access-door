@@ -227,6 +227,12 @@ class DoorClient:
         self._log("PIN slot %d is %s", slot, "empty" if pin is None else pin)
         return pin
 
+    def clear_pins(self) -> None:
+        """Empties every PIN slot in one request."""
+        self._log("clear all %d PIN slots", r.MAX_USERS)
+        with self._quiet():
+            self.write_registers(r.HR_PIN_BASE, [r.EMPTY_PIN] * r.MAX_USERS)
+
     def set_config(self, name: str, value: int) -> None:
         self._log("set %s = %d", name, value)
         with self._quiet():

@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pytest
 
-from door_master import DoorClient
+from door_master import DoorClient, State
 
 try:
     import pytest_html
@@ -135,6 +135,45 @@ def shared_door(tmp_path_factory):
     yield client
     client.close()
     stop()
+
+
+@pytest.fixture(scope="module")
+def reset_shared_door(shared_door):
+    """Returns the reset that every Hypothesis example calls first on `shared_door`.
+
+    It clears all PINs and any lockout, so examples don't influence each other.
+    What it does NOT reset:
+    - the door is left UNLOCKED, never LOCKED: remote unlock is the only fast way to
+      clear the failure counter. PIN checking doesn't depend on that today;
+      test_access.py covers the LOCKED state with a fresh door.
+    - the event log keeps growing across examples: compare events with
+      `latest_event()` or `events(since=...)`, never by position or count.
+    - the door sensor and config stay as the previous example left them.
+      No property test changes them today.
+    """
+
+    def reset() -> None:
+        shared_door.clear_pins()
+        shared_door.remote_unlock()  # also resets the failed-attempt counter
+        assert shared_door.state() == State.UNLOCKED  # make the assumption visible
+
+    return reset
+
+
+# ---- Simulator-only tests -----------------------------------------------------
+# @pytest.mark.sim_only: the test needs something only the simulator can do
+# (fault injection, timing tricks). It is skipped when DOOR_TARGET points to
+# another device, and the report says so.
+
+
+def pytest_collection_modifyitems(config, items):
+    target = os.environ.get("DOOR_TARGET", "sim")
+    if target == "sim":
+        return
+    skip = pytest.mark.skip(reason=f"simulator only (DOOR_TARGET={target})")
+    for item in items:
+        if "sim_only" in item.keywords:
+            item.add_marker(skip)
 
 
 # ---- HTML report (pytest-html) ---------------------------------------------
