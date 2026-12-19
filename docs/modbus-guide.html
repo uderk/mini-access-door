@@ -314,7 +314,7 @@ body { margin: 0; }
   </div>
   <ol class="steps">
     <li><div><strong>CLI</strong> checks the PIN has 4 digits and calls <code>door.set_pin(0, 1234)</code>. <div class="file">__main__.py:71</div></div></li>
-    <li><div><strong>DoorClient</strong> computes <code>HR_PIN_BASE + 0 = 10</code> and calls <code>write_register(10, 1234)</code>. <div class="file">client.py:121</div></div></li>
+    <li><div><strong>DoorClient</strong> computes <code>HOLDING_REG_PIN_BASE + 0 = 10</code> and calls <code>write_register(10, 1234)</code>. <div class="file">client.py:121</div></div></li>
     <li><div><strong>pymodbus</strong> builds the 12-byte frame above and sends it over TCP.</div></li>
     <li><div><strong>sim_main</strong>: <code>select()</code> wakes up, <code>recv()</code> appends the bytes to the client buffer. <code>serveFrames()</code> reads length 6, sees all 12 bytes are there, calls <code>map.setNow()</code> and then <code>processPdu()</code> with the 5 PDU bytes. <div class="file">sim_main.cpp:94</div></div></li>
     <li><div><strong>ModbusPdu</strong>: byte 0 is <span class="mono">06</span>, so <code>writeSingleRegister()</code>. Length is 5, <code>be16(00 0A) = 10</code>, <code>be16(04 D2) = 1234</code>, calls <code>writeHolding(10, 1234)</code>. <div class="file">ModbusPdu.cpp:77</div></div></li>

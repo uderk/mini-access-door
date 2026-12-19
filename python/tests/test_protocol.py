@@ -57,7 +57,7 @@ def test_remote_unlock_coil_reads_back_zero(raw_door):
     raw_door.remote_unlock()
 
     assert raw_door.state() == r.State.UNLOCKED  # the press did something...
-    assert raw_door.read_coils(r.CO_REMOTE_UNLOCK) == [False]  # ...but the button reads off
+    assert raw_door.read_coils(r.COIL_REMOTE_UNLOCK) == [False]  # ...but the button reads off
 
 
 def test_config_change_is_logged(raw_door):
@@ -70,7 +70,7 @@ def test_config_change_is_logged(raw_door):
     assert raw_door.get_config()["unlock_time_s"] == 7
     (event,) = raw_door.events(since=seq)
     assert event.code == r.EventCode.CONFIG_CHANGED
-    assert event.data == r.HR_UNLOCK_TIME_S
+    assert event.data == r.HOLDING_REG_UNLOCK_TIME_S
 
 
 def test_event_window_overflow_is_reported(raw_door):
@@ -88,6 +88,6 @@ def test_write_multiple_registers(raw_door):
     """Several PINs can be written in one request"""
     assert [raw_door.get_pin(s) for s in range(3)] == [None, None, None]  # before: empty
 
-    raw_door.write_registers(r.HR_PIN_BASE, [1111, 2222, 3333])
+    raw_door.write_registers(r.HOLDING_REG_PIN_BASE, [1111, 2222, 3333])
 
     assert [raw_door.get_pin(s) for s in range(3)] == [1111, 2222, 3333]
