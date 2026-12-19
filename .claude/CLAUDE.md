@@ -83,6 +83,7 @@ All of them are must-rules.
 15. A change to the register map updates all three copies in the same PR: `RegisterMap.h`,
     `python/door_master/registers.py`, `docs/register-map.md`. A change in what a register or event means
     also updates `docs/register-map.md`.
+    `test_register_map_sync.py` checks the two code copies against each other; the doc is the reviewer's job.
 
 ### Not findings
 
