@@ -17,12 +17,12 @@ class DoorModbusMap : public modbus::DataModel {
   // The transport sets the current time before each request.
   void setNow(uint32_t nowMs) { nowMs_ = nowMs; }
 
-  modbus::ExceptionCode readCoil(uint16_t addr, bool& out) override;
-  modbus::ExceptionCode readDiscreteInput(uint16_t addr, bool& out) override;
-  modbus::ExceptionCode readHolding(uint16_t addr, uint16_t& out) override;
-  modbus::ExceptionCode readInput(uint16_t addr, uint16_t& out) override;
-  modbus::ExceptionCode writeCoil(uint16_t addr, bool value) override;
-  modbus::ExceptionCode writeHolding(uint16_t addr, uint16_t value) override;
+  modbus::ExceptionCode readCoil(uint16_t address, bool& out) override;
+  modbus::ExceptionCode readDiscreteInput(uint16_t address, bool& out) override;
+  modbus::ExceptionCode readHolding(uint16_t address, uint16_t& out) override;
+  modbus::ExceptionCode readInput(uint16_t address, uint16_t& out) override;
+  modbus::ExceptionCode writeCoil(uint16_t address, bool value) override;
+  modbus::ExceptionCode writeHolding(uint16_t address, uint16_t value) override;
 
  private:
   DoorController& controller_;

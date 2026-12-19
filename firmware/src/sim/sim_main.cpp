@@ -122,18 +122,18 @@ bool serveFrames(Client& client, door::DoorModbusMap& map) {
     const size_t frameSize = 6u + length;
     if (client.buffer.size() < frameSize) return true;  // wait for the rest
 
-    uint8_t resp[7 + modbus::kMaxPduSize];
+    uint8_t response[7 + modbus::kMaxPduSize];
     map.setNow(nowMs());
-    const size_t pduLen = modbus::processPdu(map, header + 7, length - 1u, resp + 7);
-    if (pduLen > 0) {
-      resp[0] = header[0];  // same transaction id
-      resp[1] = header[1];
-      resp[2] = 0;
-      resp[3] = 0;
-      resp[4] = static_cast<uint8_t>((pduLen + 1) >> 8);
-      resp[5] = static_cast<uint8_t>((pduLen + 1) & 0xFF);
-      resp[6] = header[6];  // same unit id
-      send(client.sock, reinterpret_cast<const char*>(resp), static_cast<int>(7 + pduLen), 0);
+    const size_t pduLength = modbus::processPdu(map, header + 7, length - 1u, response + 7);
+    if (pduLength > 0) {
+      response[0] = header[0];  // same transaction id
+      response[1] = header[1];
+      response[2] = 0;
+      response[3] = 0;
+      response[4] = static_cast<uint8_t>((pduLength + 1) >> 8);
+      response[5] = static_cast<uint8_t>((pduLength + 1) & 0xFF);
+      response[6] = header[6];  // same unit id
+      send(client.sock, reinterpret_cast<const char*>(response), static_cast<int>(7 + pduLength), 0);
     }
     client.buffer.erase(client.buffer.begin(), client.buffer.begin() + frameSize);
   }
@@ -175,14 +175,14 @@ int main(int argc, char** argv) {
   int yes = 1;
   setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&yes), sizeof(yes));
 
-  sockaddr_in addr{};
-  addr.sin_family = AF_INET;
-  addr.sin_port = htons(static_cast<uint16_t>(port));
-  if (inet_pton(AF_INET, host.c_str(), &addr.sin_addr) != 1) {
+  sockaddr_in address{};
+  address.sin_family = AF_INET;
+  address.sin_port = htons(static_cast<uint16_t>(port));
+  if (inet_pton(AF_INET, host.c_str(), &address.sin_addr) != 1) {
     std::fprintf(stderr, "invalid host: %s\n", host.c_str());
     return 1;
   }
-  if (bind(listener, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0 ||
+  if (bind(listener, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0 ||
       listen(listener, 4) != 0) {
     std::fprintf(stderr, "cannot listen on %s:%d\n", host.c_str(), port);
     return 1;
@@ -224,12 +224,12 @@ int main(int argc, char** argv) {
       Client& client = clients[i];
       bool keep = true;
       if (ready > 0 && FD_ISSET(client.sock, &readSet)) {
-        char buf[512];
-        const int received = recv(client.sock, buf, sizeof(buf), 0);
+        char chunk[512];
+        const int received = recv(client.sock, chunk, sizeof(chunk), 0);
         if (received <= 0) {
           keep = false;
         } else {
-          client.buffer.insert(client.buffer.end(), buf, buf + received);
+          client.buffer.insert(client.buffer.end(), chunk, chunk + received);
           keep = serveFrames(client, map);
         }
       }
