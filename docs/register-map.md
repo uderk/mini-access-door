@@ -6,7 +6,7 @@ Source of truth in code: `firmware/lib/door_core/RegisterMap.h`. Python mirror: 
 Addresses not listed below return exception **02 (illegal data address)**.
 Values out of range return exception **03 (illegal data value)**.
 
-## Discrete inputs (FC02, read-only)
+## Discrete inputs (function code 02, read-only)
 
 | Addr | Name | Meaning |
 |---|---|---|
@@ -16,13 +16,13 @@ Values out of range return exception **03 (illegal data value)**.
 | 3 | LED_GREEN | on while unlocked |
 | 4 | LED_RED | on while locked out |
 
-## Coils (FC01 read, FC05 write)
+## Coils (function code 01 to read, 05 to write)
 
 | Addr | Name | Meaning |
 |---|---|---|
 | 0 | REMOTE_UNLOCK | write 1 = unlock for `unlock_time_s`; also ends a lockout. Always reads 0. |
 
-## Input registers (FC04, read-only)
+## Input registers (function code 04, read-only)
 
 | Addr | Name | Meaning |
 |---|---|---|
@@ -53,7 +53,7 @@ Values out of range return exception **03 (illegal data value)**.
 
 "–" means data = 0xFFFF.
 
-## Holding registers (FC03 read, FC06 / FC16 write)
+## Holding registers (function code 03 to read, 06 / 16 to write)
 
 | Addr | Name | Range | Default |
 |---|---|---|---|

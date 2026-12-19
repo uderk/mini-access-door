@@ -162,10 +162,10 @@ body { margin: 0; }
   <h2><span class="n">2</span>The data model: four tables</h2>
   <p>A Modbus device exposes its data as four numbered tables. Each table has its own address range starting at 0, so "address 0" means something different in each table. The function code decides which table a request goes to.</p>
   <div class="cards">
-    <div class="card"><h4>Discrete inputs</h4><div class="meta">1 bit · read only · FC02</div><p>Facts the master can only observe. Door: lock engaged, door open, locked out, green LED, red LED (DI 0–4).</p></div>
-    <div class="card"><h4>Coils</h4><div class="meta">1 bit · read + write · FC01 / FC05</div><p>On/off outputs the master can switch. Door: coil 0 is a push button for remote unlock. It always reads 0.</p></div>
-    <div class="card"><h4>Input registers</h4><div class="meta">16 bit · read only · FC04</div><p>Measured or computed values. Door: firmware version, state, failed attempts, event sequence, uptime, event log (IR 0–4, 10–33).</p></div>
-    <div class="card"><h4>Holding registers</h4><div class="meta">16 bit · read + write · FC03 / FC06 / FC16</div><p>Settings the master can change. Door: four timers and limits, eight PIN slots, two simulator hooks (HR 0–3, 10–17, 100–101).</p></div>
+    <div class="card"><h4>Discrete inputs</h4><div class="meta">1 bit · read only · function code 02</div><p>Facts the master can only observe. Door: lock engaged, door open, locked out, green LED, red LED (discrete inputs 0–4).</p></div>
+    <div class="card"><h4>Coils</h4><div class="meta">1 bit · read + write · function codes 01 / 05</div><p>On/off outputs the master can switch. Door: coil 0 is a push button for remote unlock. It always reads 0.</p></div>
+    <div class="card"><h4>Input registers</h4><div class="meta">16 bit · read only · function code 04</div><p>Measured or computed values. Door: firmware version, state, failed attempts, event sequence, uptime, event log (input registers 0–4, 10–33).</p></div>
+    <div class="card"><h4>Holding registers</h4><div class="meta">16 bit · read + write · function codes 03 / 06 / 16</div><p>Settings the master can change. Door: four timers and limits, eight PIN slots, two simulator hooks (holding registers 0–3, 10–17, 100–101).</p></div>
   </div>
   <p>Every register is exactly 16 bits. Anything bigger or more structured (a 32-bit counter, a text, an event record) has to be spread over several registers, and both sides must agree on the layout. That agreement is the <strong>register map</strong>: <code>docs/register-map.md</code>.</p>
 </section>
@@ -185,12 +185,12 @@ body { margin: 0; }
       <tr><td class="mono">16 (0x10)</td><td>Write multiple registers</td><td>start, quantity, byte count, values</td><td class="mono">1–123</td><td>start address + quantity</td></tr>
     </tbody>
   </table></div>
-  <p>If the device can't do what was asked, it replies with an <strong>exception</strong>: the function code with its top bit set (code + <span class="mono">0x80</span>), followed by one byte that says why. A failed FC03 comes back as <span class="mono">83</span>, a failed FC06 as <span class="mono">86</span>.</p>
+  <p>If the device can't do what was asked, it replies with an <strong>exception</strong>: the function code with its top bit set (code + <span class="mono">0x80</span>), followed by one byte that says why. A failed function code 03 request comes back as <span class="mono">83</span>, a failed function code 06 request as <span class="mono">86</span>.</p>
   <div class="table-wrap"><table>
     <thead><tr><th>Exception</th><th>Name</th><th>When the door sends it</th></tr></thead>
     <tbody>
-      <tr><td class="mono">01</td><td>Illegal function</td><td>Any function code not in the list above, for example FC08 or FC43.</td></tr>
-      <tr><td class="mono">02</td><td>Illegal data address</td><td>The address doesn't exist in that table, for example HR 50, or HR 100 on real hardware where the sim hooks are off.</td></tr>
+      <tr><td class="mono">01</td><td>Illegal function</td><td>Any function code not in the list above, for example function codes 08 or 43.</td></tr>
+      <tr><td class="mono">02</td><td>Illegal data address</td><td>The address doesn't exist in that table, for example holding register 50, or holding register 100 on real hardware where the sim hooks are off.</td></tr>
       <tr><td class="mono">03</td><td>Illegal data value</td><td>Wrong quantity or length, a coil value other than FF00/0000, a PIN above 9999, a config value outside its range, a key the keypad doesn't have.</td></tr>
       <tr><td class="mono">04</td><td>Server device failure</td><td class="muted">Defined in the code but never sent today.</td></tr>
     </tbody>
@@ -274,7 +274,7 @@ body { margin: 0; }
   <p>Each layer knows only the one directly below it. Read top to bottom for a request, bottom to top for the reply.</p>
   <div class="stack">
     <div class="layer side-py"><div class="where"><strong>CLI</strong>python/door_master/__main__.py</div><div class="what"><p>Commands like <code>pin 0 1234</code>, <code>status</code>, <code>watch</code>. Validates user input, then calls <code>DoorClient</code>.</p></div></div>
-    <div class="layer side-py"><div class="where"><strong>DoorClient</strong>python/door_master/client.py</div><div class="what"><p>Translates door words into register words: <code>set_pin(0, 1234)</code> becomes "write HR 10 = 1234". Turns Modbus exceptions into <code>DoorError</code> with an <code>exception_code</code>. Register numbers come from <code>registers.py</code>.</p></div></div>
+    <div class="layer side-py"><div class="where"><strong>DoorClient</strong>python/door_master/client.py</div><div class="what"><p>Translates door words into register words: <code>set_pin(0, 1234)</code> becomes "write holding register 10 = 1234 (function code 06)". Turns Modbus exceptions into <code>DoorError</code> with an <code>exception_code</code>. Register numbers come from <code>registers.py</code>.</p></div></div>
     <div class="layer side-py"><div class="where"><strong>pymodbus</strong>ModbusTcpClient</div><div class="what"><p>Builds the MBAP frame, sends it, waits for the reply with the same transaction ID.</p></div></div>
     <div class="layer wire">TCP 127.0.0.1:5020</div>
     <div class="layer side-dev"><div class="where"><strong>TCP adapter</strong>firmware/src/sim/sim_main.cpp</div><div class="what"><p>Socket server using <code>select()</code> with a 10 ms timeout, up to 8 clients. <code>serveFrames()</code> waits until a full frame has arrived (using the MBAP length), sets the time, passes only the PDU down, and wraps the reply in a new MBAP header. In Stage C an RTU adapter replaces this file.</p></div></div>
@@ -287,7 +287,7 @@ body { margin: 0; }
 
 <section id="trace">
   <h2><span class="n">7</span>One request end to end</h2>
-  <p>The master sets PIN slot 0 to 1234. In Modbus terms: FC06, write holding register 10 with value <span class="mono">0x04D2</span>.</p>
+  <p>The master sets PIN slot 0 to 1234. In Modbus terms: function code 06, write holding register 10 with value <span class="mono">0x04D2</span>.</p>
   <div class="frame-box">
     <div class="frame-row">
       <div class="frame-name">Request</div>
@@ -296,8 +296,8 @@ body { margin: 0; }
         <div class="seg"><div class="bytes"><span class="b">00</span><span class="b">00</span></div><div class="lbl">protocol</div></div>
         <div class="seg"><div class="bytes"><span class="b">00</span><span class="b">06</span></div><div class="lbl">length 6</div></div>
         <div class="seg"><div class="bytes"><span class="b">01</span></div><div class="lbl">unit</div></div>
-        <div class="seg pdu"><div class="bytes"><span class="b">06</span></div><div class="lbl">FC06</div></div>
-        <div class="seg pdu"><div class="bytes"><span class="b">00</span><span class="b">0A</span></div><div class="lbl">HR 10</div></div>
+        <div class="seg pdu"><div class="bytes"><span class="b">06</span></div><div class="lbl">function code 06</div></div>
+        <div class="seg pdu"><div class="bytes"><span class="b">00</span><span class="b">0A</span></div><div class="lbl">holding register 10</div></div>
         <div class="seg pdu"><div class="bytes"><span class="b">04</span><span class="b">D2</span></div><div class="lbl">1234</div></div>
       </div>
     </div>
@@ -344,10 +344,10 @@ body { margin: 0; }
   <h2><span class="n">9</span>Limits and weak spots</h2>
   <p>Known properties of this implementation. Each one is worth a test or a design decision.</p>
   <div class="cards">
-    <div class="card"><h4>Partial FC16 write</h4><div class="meta"><span class="chip warn">design</span></div><p>FC16 writes registers one by one. If the third of five is rejected, the first two are already written, but the master receives an exception. A test pins this behaviour down.</p></div>
-    <div class="card"><h4>No access control</h4><div class="meta"><span class="chip bad">security</span></div><p>Any client can write coil 0 and open the door, and FC03 on HR 10–17 reads every PIN in clear text.</p></div>
+    <div class="card"><h4>Partial function code 16 write</h4><div class="meta"><span class="chip warn">design</span></div><p>Function code 16 writes registers one by one. If the third of five is rejected, the first two are already written, but the master receives an exception. A test pins this behaviour down.</p></div>
+    <div class="card"><h4>No access control</h4><div class="meta"><span class="chip bad">security</span></div><p>Any client can write coil 0 and open the door, and function code 03 on holding registers 10–17 reads every PIN in clear text.</p></div>
     <div class="card"><h4>Unit ID ignored</h4><div class="meta"><span class="chip">simulator</span></div><p>The TCP adapter answers every unit ID. On an RTU bus the address byte must match, or the device must stay silent.</p></div>
-    <div class="card"><h4>Sim hooks</h4><div class="meta"><span class="chip bad">security</span></div><p>HR 100 and 101 fake keypad and door sensor. They must answer exception 02 on real hardware, otherwise the master could fake a key press.</p></div>
+    <div class="card"><h4>Sim hooks</h4><div class="meta"><span class="chip bad">security</span></div><p>Holding registers 100 and 101 fake keypad and door sensor. They must answer exception 02 on real hardware, otherwise the master could fake a key press.</p></div>
     <div class="card"><h4>Polling only</h4><div class="meta"><span class="chip warn">design</span></div><p>The door can't push events. The event window holds 8 entries; a master that polls too slowly loses events and has to detect the gap in sequence numbers.</p></div>
     <div class="card"><h4>RTU not built yet</h4><div class="meta"><span class="chip warn">planned</span></div><p>CRC, address filtering and 3.5-character timing arrive with Stage B/C. Expect timing problems the TCP simulator can't show.</p></div>
   </div>

@@ -148,11 +148,11 @@ body { margin: 0; }
   <div class="table-wrap"><table>
     <thead><tr><th>Part</th><th>Direction</th><th>Stage A (simulator)</th><th>Stage C (real board)</th></tr></thead>
     <tbody>
-      <tr><td>Keypad</td><td>input</td><td>Master writes an ASCII key to HR 100</td><td>4×4 membrane keypad</td></tr>
-      <tr><td>Door sensor</td><td>input</td><td>Master writes 0/1 to HR 101</td><td>Switch or button</td></tr>
+      <tr><td>Keypad</td><td>input</td><td>Master writes an ASCII key to holding register 100</td><td>4×4 membrane keypad</td></tr>
+      <tr><td>Door sensor</td><td>input</td><td>Master writes 0/1 to holding register 101</td><td>Switch or button</td></tr>
       <tr><td>Remote unlock</td><td>input</td><td colspan="2">Master writes 1 to coil 0 (same in every stage)</td></tr>
-      <tr><td>Lock</td><td>output</td><td>DI 0</td><td>Servo or relay</td></tr>
-      <tr><td>Green / red LED</td><td>output</td><td>DI 3 / DI 4</td><td>LEDs</td></tr>
+      <tr><td>Lock</td><td>output</td><td>Discrete input 0</td><td>Servo or relay</td></tr>
+      <tr><td>Green / red LED</td><td>output</td><td>Discrete input 3 / discrete input 4</td><td>LEDs</td></tr>
       <tr><td>Clock</td><td>input</td><td>PC steady clock</td><td><code>millis()</code></td></tr>
     </tbody>
   </table></div>
@@ -208,7 +208,7 @@ body { margin: 0; }
   <p class="caption">Not drawn: wrong PINs entered while the door is Unlocked also count. If they reach the threshold, the door goes straight to LockedOut and the lock engages early.</p>
 
   <div class="table-wrap"><table>
-    <thead><tr><th>State</th><th>IR 1</th><th>Lock (DI 0)</th><th>Green (DI 3)</th><th>Red (DI 4)</th><th>Keypad</th></tr></thead>
+    <thead><tr><th>State</th><th>Input register 1</th><th>Lock (discrete input 0)</th><th>Green (discrete input 3)</th><th>Red (discrete input 4)</th><th>Keypad</th></tr></thead>
     <tbody>
       <tr><td><strong>Locked</strong></td><td class="mono">0</td><td>engaged</td><td>off</td><td>off</td><td>checks PINs</td></tr>
       <tr><td><strong>Unlocked</strong></td><td class="mono">1</td><td>open</td><td>on</td><td>off</td><td>checks PINs</td></tr>
@@ -250,9 +250,9 @@ body { margin: 0; }
   <div class="table-wrap"><table>
     <thead><tr><th>Timer</th><th>Starts when</th><th>Length</th><th>Default · range</th><th>When it fires</th></tr></thead>
     <tbody>
-      <tr><td><strong>Relock</strong></td><td>access granted or remote unlock</td><td class="mono">HR 0</td><td class="mono">5 s · 1–255</td><td>state becomes Locked, logs <code>Relocked</code></td></tr>
-      <tr><td><strong>Lockout</strong></td><td>failures reach the threshold (<span class="mono">HR 1</span>, default 3, range 1–10)</td><td class="mono">HR 2</td><td class="mono">30 s · 1–3600</td><td>state becomes Locked, failures reset, logs <code>LockoutEnded</code></td></tr>
-      <tr><td><strong>Held open</strong></td><td>the door opens</td><td class="mono">HR 3</td><td class="mono">10 s · 1–3600</td><td>logs <code>DoorHeldOpen</code> once per opening; no state change</td></tr>
+      <tr><td><strong>Relock</strong></td><td>access granted or remote unlock</td><td class="mono">Holding register 0</td><td class="mono">5 s · 1–255</td><td>state becomes Locked, logs <code>Relocked</code></td></tr>
+      <tr><td><strong>Lockout</strong></td><td>failures reach the threshold (<span class="mono">holding register 1</span>, default 3, range 1–10)</td><td class="mono">Holding register 2</td><td class="mono">30 s · 1–3600</td><td>state becomes Locked, failures reset, logs <code>LockoutEnded</code></td></tr>
+      <tr><td><strong>Held open</strong></td><td>the door opens</td><td class="mono">Holding register 3</td><td class="mono">10 s · 1–3600</td><td>logs <code>DoorHeldOpen</code> once per opening; no state change</td></tr>
     </tbody>
   </table></div>
 
@@ -302,7 +302,7 @@ ours:    (int32_t)(200 - 4 294 967 000) = +496 &gt;= 0   → true</code></pre>
     <div class="slot" role="listitem"><div class="idx">slot 6</div><div class="seq">6</div><div class="ev">LockoutStarted</div></div>
     <div class="slot" role="listitem"><div class="idx">slot 7</div><div class="seq">7</div><div class="ev">DeniedLockedOut</div></div>
   </div>
-  <p class="caption">IR 3 reads 11. Slot <em>k</em> sits at input registers 10 + 3<em>k</em> (seq), 11 + 3<em>k</em> (code), 12 + 3<em>k</em> (data). Sequence 0 means "empty"; after 65535 the counter continues at 1.</p>
+  <p class="caption">Input register 3 reads 11. Slot <em>k</em> sits at input registers 10 + 3<em>k</em> (seq), 11 + 3<em>k</em> (code), 12 + 3<em>k</em> (data). Sequence 0 means "empty"; after 65535 the counter continues at 1.</p>
 
   <div class="table-wrap"><table>
     <thead><tr><th>Code</th><th>Event</th><th>Data</th><th>Raised by</th></tr></thead>
@@ -318,7 +318,7 @@ ours:    (int32_t)(200 - 4 294 967 000) = +496 &gt;= 0   → true</code></pre>
       <tr><td class="mono">9</td><td>DoorOpened</td><td class="muted">none</td><td>sensor: closed to open</td></tr>
       <tr><td class="mono">10</td><td>DoorClosed</td><td class="muted">none</td><td>sensor: open to closed</td></tr>
       <tr><td class="mono">11</td><td>DoorForcedOpen</td><td class="muted">none</td><td>opened while lock engaged</td></tr>
-      <tr><td class="mono">12</td><td>DoorHeldOpen</td><td class="muted">none</td><td>open longer than HR 3</td></tr>
+      <tr><td class="mono">12</td><td>DoorHeldOpen</td><td class="muted">none</td><td>open longer than holding register 3</td></tr>
       <tr><td class="mono">13</td><td>ConfigChanged</td><td>0–3 = config register, <span class="mono">0x100</span> + slot = PIN slot</td><td>setConfig, setPin</td></tr>
     </tbody>
   </table></div>
@@ -331,28 +331,28 @@ ours:    (int32_t)(200 - 4 294 967 000) = +496 &gt;= 0   → true</code></pre>
   <div class="table-wrap"><table>
     <thead><tr><th>Address</th><th>Name</th><th>Meaning</th></tr></thead>
     <tbody>
-      <tr class="sub"><td colspan="3">Discrete inputs · FC02 · read only</td></tr>
-      <tr><td class="mono">DI 0</td><td>LOCK_ENGAGED</td><td>1 in Locked and LockedOut</td></tr>
-      <tr><td class="mono">DI 1</td><td>DOOR_OPEN</td><td>1 = sensor reports open</td></tr>
-      <tr><td class="mono">DI 2</td><td>LOCKED_OUT</td><td>1 = keypad blocked</td></tr>
-      <tr><td class="mono">DI 3 / 4</td><td>LED_GREEN / LED_RED</td><td>green while Unlocked, red while LockedOut</td></tr>
-      <tr class="sub"><td colspan="3">Coils · FC01 / FC05</td></tr>
-      <tr><td class="mono">CO 0</td><td>REMOTE_UNLOCK</td><td>write 1 = unlock once, also ends a lockout; always reads 0</td></tr>
-      <tr class="sub"><td colspan="3">Input registers · FC04 · read only</td></tr>
-      <tr><td class="mono">IR 0</td><td>FW_VERSION</td><td><span class="mono">0x0100</span> = 1.0</td></tr>
-      <tr><td class="mono">IR 1</td><td>STATE</td><td>0 Locked, 1 Unlocked, 2 LockedOut</td></tr>
-      <tr><td class="mono">IR 2</td><td>FAILED_ATTEMPTS</td><td>wrong PINs since the last success or lockout end</td></tr>
-      <tr><td class="mono">IR 3</td><td>EVENT_SEQ</td><td>sequence number of the newest event</td></tr>
-      <tr><td class="mono">IR 4</td><td>UPTIME_S</td><td>seconds since start, wraps after about 18.2 h</td></tr>
-      <tr><td class="mono">IR 10–33</td><td>EVENT_WINDOW</td><td>8 slots × (seq, code, data)</td></tr>
-      <tr class="sub"><td colspan="3">Holding registers · FC03 / FC06 / FC16</td></tr>
-      <tr><td class="mono">HR 0</td><td>UNLOCK_TIME_S</td><td>1–255, default 5</td></tr>
-      <tr><td class="mono">HR 1</td><td>LOCKOUT_THRESHOLD</td><td>1–10, default 3</td></tr>
-      <tr><td class="mono">HR 2</td><td>LOCKOUT_TIME_S</td><td>1–3600, default 30</td></tr>
-      <tr><td class="mono">HR 3</td><td>HELD_OPEN_TIME_S</td><td>1–3600, default 10</td></tr>
-      <tr><td class="mono">HR 10–17</td><td>PIN slot 0–7</td><td>0–9999; write <span class="mono">0xFFFF</span> to clear</td></tr>
-      <tr><td class="mono">HR 100</td><td>SIM_KEYPAD</td><td>simulator only: write an ASCII key; reads 0</td></tr>
-      <tr><td class="mono">HR 101</td><td>SIM_DOOR_SENSOR</td><td>simulator only: 0 closed, 1 open</td></tr>
+      <tr class="sub"><td colspan="3">Discrete inputs · function code 02 · read only</td></tr>
+      <tr><td class="mono">Discrete input 0</td><td>LOCK_ENGAGED</td><td>1 in Locked and LockedOut</td></tr>
+      <tr><td class="mono">Discrete input 1</td><td>DOOR_OPEN</td><td>1 = sensor reports open</td></tr>
+      <tr><td class="mono">Discrete input 2</td><td>LOCKED_OUT</td><td>1 = keypad blocked</td></tr>
+      <tr><td class="mono">Discrete inputs 3 / 4</td><td>LED_GREEN / LED_RED</td><td>green while Unlocked, red while LockedOut</td></tr>
+      <tr class="sub"><td colspan="3">Coils · function codes 01 / 05</td></tr>
+      <tr><td class="mono">Coil 0</td><td>REMOTE_UNLOCK</td><td>write 1 = unlock once, also ends a lockout; always reads 0</td></tr>
+      <tr class="sub"><td colspan="3">Input registers · function code 04 · read only</td></tr>
+      <tr><td class="mono">Input register 0</td><td>FW_VERSION</td><td><span class="mono">0x0100</span> = 1.0</td></tr>
+      <tr><td class="mono">Input register 1</td><td>STATE</td><td>0 Locked, 1 Unlocked, 2 LockedOut</td></tr>
+      <tr><td class="mono">Input register 2</td><td>FAILED_ATTEMPTS</td><td>wrong PINs since the last success or lockout end</td></tr>
+      <tr><td class="mono">Input register 3</td><td>EVENT_SEQ</td><td>sequence number of the newest event</td></tr>
+      <tr><td class="mono">Input register 4</td><td>UPTIME_S</td><td>seconds since start, wraps after about 18.2 h</td></tr>
+      <tr><td class="mono">Input registers 10–33</td><td>EVENT_WINDOW</td><td>8 slots × (seq, code, data)</td></tr>
+      <tr class="sub"><td colspan="3">Holding registers · function codes 03 / 06 / 16</td></tr>
+      <tr><td class="mono">Holding register 0</td><td>UNLOCK_TIME_S</td><td>1–255, default 5</td></tr>
+      <tr><td class="mono">Holding register 1</td><td>LOCKOUT_THRESHOLD</td><td>1–10, default 3</td></tr>
+      <tr><td class="mono">Holding register 2</td><td>LOCKOUT_TIME_S</td><td>1–3600, default 30</td></tr>
+      <tr><td class="mono">Holding register 3</td><td>HELD_OPEN_TIME_S</td><td>1–3600, default 10</td></tr>
+      <tr><td class="mono">Holding registers 10–17</td><td>PIN slot 0–7</td><td>0–9999; write <span class="mono">0xFFFF</span> to clear</td></tr>
+      <tr><td class="mono">Holding register 100</td><td>SIM_KEYPAD</td><td>simulator only: write an ASCII key; reads 0</td></tr>
+      <tr><td class="mono">Holding register 101</td><td>SIM_DOOR_SENSOR</td><td>simulator only: 0 closed, 1 open</td></tr>
     </tbody>
   </table></div>
 </section>
@@ -363,13 +363,13 @@ ours:    (int32_t)(200 - 4 294 967 000) = +496 &gt;= 0   → true</code></pre>
   <div class="risks">
     <div class="risk"><span class="chip">boundary</span><h4>Timer edges</h4><p>Relock, lockout end and held-open all fire at <em>deadline or later</em>. An off-by-one (<code>&gt;</code> instead of <code>&gt;=</code>) shifts them by one tick.</p><p class="try"><b>Try</b>one ms before and exactly at each limit, with the shortest and longest configured times.</p></div>
     <div class="risk"><span class="chip">input</span><h4>PIN format</h4><p>Exactly 4 digits, leading zeros, <span class="mono">*</span> in the middle of an entry, <span class="mono">#</span> with no digits, very long entries, PIN 10000, clearing a slot with <span class="mono">0xFFFF</span>.</p><p class="try"><b>Try</b>equivalence classes: valid, too short, too long, out of range, empty slot.</p></div>
-    <div class="risk"><span class="chip warn">behaviour</span><h4>Failure counting</h4><p>Wrong PINs count in Locked <em>and</em> Unlocked. A success resets the count. Lowering the threshold below the current count takes effect only at the next failure.</p><p class="try"><b>Try</b>two failures, change HR 1 to 1, check the state, then fail once more.</p></div>
+    <div class="risk"><span class="chip warn">behaviour</span><h4>Failure counting</h4><p>Wrong PINs count in Locked <em>and</em> Unlocked. A success resets the count. Lowering the threshold below the current count takes effect only at the next failure.</p><p class="try"><b>Try</b>two failures, change holding register 1 to 1, check the state, then fail once more.</p></div>
     <div class="risk"><span class="chip bad">wraparound</span><h4>Counters that wrap</h4><p><code>millis()</code> after 49.7 days, event sequence after 65535 (skips 0), uptime after 18.2 h.</p><p class="try"><b>Try</b>unit tests with a start time just before the wrap; a master test that survives an uptime reset.</p></div>
     <div class="risk"><span class="chip warn">capacity</span><h4>Event window overflow</h4><p>Only the last 8 events are readable. A burst between two polls loses the oldest ones silently.</p><p class="try"><b>Try</b>produce 9+ events, then check the master reports a gap instead of skipping it.</p></div>
     <div class="risk"><span class="chip">timing</span><h4>Order inside one call</h4><p><code>tick()</code> runs before every input, so a timer can fire inside the same call, for example <code>LockoutEnded</code> just before <code>DoorOpened</code>.</p><p class="try"><b>Try</b>send an input exactly at a deadline and assert the full event order.</p></div>
-    <div class="risk"><span class="chip warn">protocol</span><h4>Partial FC16 write</h4><p>Writing several holding registers stops at the first invalid one, but the earlier ones stay written.</p><p class="try"><b>Try</b>FC16 with one invalid value in the middle, then read everything back.</p></div>
+    <div class="risk"><span class="chip warn">protocol</span><h4>Partial function code 16 write</h4><p>Writing several holding registers stops at the first invalid one, but the earlier ones stay written.</p><p class="try"><b>Try</b>function code 16 with one invalid value in the middle, then read everything back.</p></div>
     <div class="risk"><span class="chip warn">design</span><h4>Remote unlock beats lockout</h4><p>An operator unlock ends a lockout and resets the failure count. Intended here, but not every product would allow it.</p><p class="try"><b>Try</b>confirm the requirement first, then test both the override and the reset.</p></div>
-    <div class="risk"><span class="chip bad">security</span><h4>Open interface</h4><p>PINs are readable through FC03, any client can unlock, and the sim hooks must be disabled on hardware.</p><p class="try"><b>Try</b>against the real board, HR 100/101 must answer exception 02.</p></div>
+    <div class="risk"><span class="chip bad">security</span><h4>Open interface</h4><p>PINs are readable through function code 03, any client can unlock, and the sim hooks must be disabled on hardware.</p><p class="try"><b>Try</b>against the real board, holding registers 100/101 must answer exception 02.</p></div>
     <div class="risk"><span class="chip">sim to real</span><h4>Physical inputs</h4><p>Real switches and keypads bounce, producing several open/close or key events per press. <code>door_core</code> does no debouncing; the Stage C adapter must.</p><p class="try"><b>Try</b>count <code>DoorOpened</code> events for one physical opening.</p></div>
     <div class="risk"><span class="chip">sim to real</span><h4>RTU timing</h4><p>USB-serial batching and the 3.5-character rule can cause timeouts or merged frames that TCP never shows.</p><p class="try"><b>Try</b>the full suite against Stage C and compare failures with Stage A.</p></div>
     <div class="risk"><span class="chip ok">exercise</span><h4>A1: a planted gap</h4><p>The keypad handling has one deliberate weakness, described in <code>docs/learning-notes.md</code>.</p><p class="try"><b>Try</b>find it with a failing Python test before reading the C++.</p></div>
