@@ -85,6 +85,14 @@ All of them are must-rules.
     also updates `docs/register-map.md`.
     `test_register_map_sync.py` checks the two code copies against each other; the doc is the reviewer's job.
 
+### Naming
+
+17. Names say what something is, in words. Register constants start with the Modbus table they belong to:
+    `DISCRETE_INPUT_`, `COIL_`, `INPUT_REG_`, `HOLDING_REG_` (never `DI_`, `CO_`, `IR_`, `HR_`). A `_COUNT`
+    constant is a number of items, not an address, and says so in a comment. Variables and functions get
+    meaningful names: no single letters (except `i` in a short loop) and no made-up abbreviations; common
+    ones (REG, PIN, LED, FW, SIM) are fine.
+
 ### Not findings
 
 16. Bugs described as exercises in `docs/learning-notes.md` (e.g. A1, no keypad entry timeout) are known and

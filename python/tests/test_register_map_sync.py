@@ -23,13 +23,13 @@ DOOR_CORE = Path(__file__).resolve().parents[2] / "firmware" / "lib" / "door_cor
 REGISTER_MAP_H = DOOR_CORE / "RegisterMap.h"
 DOOR_CONTROLLER_H = DOOR_CORE / "DoorController.h"
 
-REGISTER_PREFIXES = ("DI_", "CO_", "IR_", "HR_")
+REGISTER_PREFIXES = ("DISCRETE_INPUT_", "COIL_", "INPUT_REG_", "HOLDING_REG_")
 
-# Matches one C++ constant, for example:  constexpr uint16_t IR_STATE = 1;
+# Matches one C++ constant, for example:  constexpr uint16_t INPUT_REG_STATE = 1;
 CONSTANT_LINE = re.compile(
     r"""
     constexpr \s+ uint(8|16)_t \s+   # 'constexpr uint16_t ' (or uint8_t)
-    (?P<name> \w+ )                  # the name: IR_STATE
+    (?P<name> \w+ )                  # the name: INPUT_REG_STATE
     \s* = \s*                        # ' = '
     (?P<value> 0x[0-9A-Fa-f]+ | \d+ )  # the value, hex (0xFFFF) or decimal (1)
     \s* ;                            # ';'
@@ -44,7 +44,7 @@ ENUM_MEMBER = re.compile(r"(?P<name> \w+ ) \s* = \s* (?P<value> \d+ )", re.VERBO
 def _constants(header: Path) -> dict[str, int]:
     """All constants of a C++ header.
 
-    constexpr uint16_t IR_STATE = 1;          ->  {"IR_STATE": 1}
+    constexpr uint16_t INPUT_REG_STATE = 1;          ->  {"INPUT_REG_STATE": 1}
     constexpr uint16_t kEmptyPin = 0xFFFF;    ->  {"kEmptyPin": 65535}
     """
     constants = {}
@@ -83,7 +83,7 @@ def _enum(header: Path, enum_name: str) -> dict[str, int]:
 
 
 def _registers_in_python() -> dict[str, int]:
-    """All register constants of registers.py: the names that start with DI_, CO_, IR_ or HR_."""
+    """All register constants of registers.py: the names that start with one of REGISTER_PREFIXES."""
     found = {}
     for name, value in vars(registers).items():
         if name.startswith(REGISTER_PREFIXES) and isinstance(value, int):
@@ -95,17 +95,17 @@ def _registers_in_firmware() -> dict[str, int]:
     """All register constants of RegisterMap.h.
 
     The firmware has no constant per config register: it addresses them as
-    HR_CONFIG_BASE + ConfigField. So HR_CONFIG_BASE is replaced by one HR_<FIELD>
-    per config field (HR_UNLOCK_TIME_S = 0 + 0, ...), the way registers.py names them.
+    HOLDING_REG_CONFIG_BASE + ConfigField. So HOLDING_REG_CONFIG_BASE is replaced by one HOLDING_REG_<FIELD>
+    per config field (HOLDING_REG_UNLOCK_TIME_S = 0 + 0, ...), the way registers.py names them.
     """
     found = {}
     for name, value in _constants(REGISTER_MAP_H).items():
         if name.startswith(REGISTER_PREFIXES):
             found[name] = value
 
-    config_base = found.pop("HR_CONFIG_BASE")
+    config_base = found.pop("HOLDING_REG_CONFIG_BASE")
     for field, offset in _enum(DOOR_CONTROLLER_H, "ConfigField").items():
-        found[f"HR_{field}"] = config_base + offset
+        found[f"HOLDING_REG_{field}"] = config_base + offset
     return found
 
 
