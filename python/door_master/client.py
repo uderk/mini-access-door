@@ -17,7 +17,7 @@ from pymodbus.client import ModbusTcpClient
 from . import registers
 
 # Every action is logged in plain words at INFO ("set PIN slot 0 = 1234"),
-# the Modbus requests behind it at DEBUG ("FC06 write HR 10 = 1234").
+# the Modbus requests behind it at DEBUG ("write holding register 10 = 1234 (function code 06)").
 log = logging.getLogger("door")
 
 
@@ -144,36 +144,40 @@ class DoorClient:
         return result
 
     def read_input_registers(self, address: int, count: int = 1) -> list[int]:
-        values = self._check(self._client.read_input_registers(address, count=count), f"read IR {address}").registers
-        self._log("FC04 read IR %d..%d -> %s", address, address + count - 1, values)
+        response = self._client.read_input_registers(address, count=count)
+        values = self._check(response, f"read input register {address}").registers
+        self._log("read input registers %d..%d -> %s (function code 04)", address, address + count - 1, values)
         return values
 
     def read_holding_registers(self, address: int, count: int = 1) -> list[int]:
-        values = self._check(self._client.read_holding_registers(address, count=count), f"read HR {address}").registers
-        self._log("FC03 read HR %d..%d -> %s", address, address + count - 1, values)
+        response = self._client.read_holding_registers(address, count=count)
+        values = self._check(response, f"read holding register {address}").registers
+        self._log("read holding registers %d..%d -> %s (function code 03)", address, address + count - 1, values)
         return values
 
     def write_register(self, address: int, value: int) -> None:
-        self._check(self._client.write_register(address, value), f"write HR {address} = {value}")
-        self._log("FC06 write HR %d = %d", address, value)
+        self._check(self._client.write_register(address, value), f"write holding register {address} = {value}")
+        self._log("write holding register %d = %d (function code 06)", address, value)
 
     def write_registers(self, address: int, values: list[int]) -> None:
-        self._check(self._client.write_registers(address, values), f"write HR {address}.. = {values}")
-        self._log("FC16 write HR %d..%d = %s", address, address + len(values) - 1, values)
+        self._check(self._client.write_registers(address, values), f"write holding registers {address}.. = {values}")
+        self._log("write holding registers %d..%d = %s (function code 16)", address, address + len(values) - 1, values)
 
     def read_discrete_inputs(self, address: int, count: int = 1) -> list[bool]:
-        bits = self._check(self._client.read_discrete_inputs(address, count=count), f"read DI {address}").bits[:count]
-        self._log("FC02 read DI %d..%d -> %s", address, address + count - 1, [int(b) for b in bits])
+        response = self._client.read_discrete_inputs(address, count=count)
+        bits = self._check(response, f"read discrete input {address}").bits[:count]
+        bits_as_numbers = [int(b) for b in bits]
+        self._log("read discrete inputs %d..%d -> %s (function code 02)", address, address + count - 1, bits_as_numbers)
         return bits
 
     def read_coils(self, address: int, count: int = 1) -> list[bool]:
         bits = self._check(self._client.read_coils(address, count=count), f"read coil {address}").bits[:count]
-        self._log("FC01 read coil %d..%d -> %s", address, address + count - 1, [int(b) for b in bits])
+        self._log("read coils %d..%d -> %s (function code 01)", address, address + count - 1, [int(b) for b in bits])
         return bits
 
     def write_coil(self, address: int, value: bool) -> None:
         self._check(self._client.write_coil(address, value), f"write coil {address} = {int(value)}")
-        self._log("FC05 write coil %d = %d", address, int(value))
+        self._log("write coil %d = %d (function code 05)", address, int(value))
 
     # ---- device level ------------------------------------------------------
     def firmware_version(self) -> int:

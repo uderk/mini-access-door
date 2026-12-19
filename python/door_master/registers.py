@@ -8,7 +8,7 @@ from enum import IntEnum
 
 FIRMWARE_VERSION = 0x0100
 
-# Discrete inputs (FC02)
+# Discrete inputs (function code 02)
 DISCRETE_INPUT_LOCK_ENGAGED = 0
 DISCRETE_INPUT_DOOR_OPEN = 1
 DISCRETE_INPUT_LOCKED_OUT = 2
@@ -16,11 +16,11 @@ DISCRETE_INPUT_LED_GREEN = 3
 DISCRETE_INPUT_LED_RED = 4
 DISCRETE_INPUT_COUNT = 5  # how many discrete inputs (0..4), not an address
 
-# Coils (FC01 / FC05)
+# Coils (function codes 01 / 05)
 COIL_REMOTE_UNLOCK = 0
 COIL_COUNT = 1  # how many coils (only 0), not an address
 
-# Input registers (FC04)
+# Input registers (function code 04)
 INPUT_REG_FW_VERSION = 0
 INPUT_REG_STATE = 1
 INPUT_REG_FAILED_ATTEMPTS = 2
@@ -30,7 +30,7 @@ INPUT_REG_EVENT_BASE = 10
 INPUT_REG_EVENT_REGS_PER_SLOT = 3
 EVENT_WINDOW = 8
 
-# Holding registers (FC03 / FC06 / FC16)
+# Holding registers (function codes 03 / 06 / 16)
 HOLDING_REG_UNLOCK_TIME_S = 0
 HOLDING_REG_LOCKOUT_THRESHOLD = 1
 HOLDING_REG_LOCKOUT_TIME_S = 2
