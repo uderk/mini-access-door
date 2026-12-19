@@ -18,6 +18,7 @@ DI_COUNT = 5
 
 # Coils (FC01 / FC05)
 CO_REMOTE_UNLOCK = 0
+CO_COUNT = 1
 
 # Input registers (FC04)
 IR_FW_VERSION = 0
