@@ -100,8 +100,8 @@ void test_write_multiple_is_not_atomic() {
 void test_keypad_hook_unlocks() {
   gController->setPin(0, 1234, 0);
   const char* keys = "1234#";
-  for (const char* k = keys; *k; ++k) {
-    const uint8_t req[] = {0x06, 0x00, 0x64, 0x00, static_cast<uint8_t>(*k)};  // HR 100
+  for (const char* key = keys; *key; ++key) {
+    const uint8_t req[] = {0x06, 0x00, 0x64, 0x00, static_cast<uint8_t>(*key)};  // HR 100
     TEST_ASSERT_EQUAL(5, call(req, sizeof(req)));
   }
   const uint8_t read[] = {0x02, 0x00, 0x00, 0x00, 0x05};  // DI 0..4

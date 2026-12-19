@@ -6,8 +6,7 @@ so these tests feed DoorClient a fake event window instead.
 
 import pytest
 
-from door_master import DoorClient, EventCode
-from door_master import registers as r
+from door_master import DoorClient, EventCode, registers
 
 
 class FakeWindowClient(DoorClient):
@@ -19,13 +18,13 @@ class FakeWindowClient(DoorClient):
 
     def __init__(self, history):
         super().__init__()  # creates the pymodbus client, but never connects
-        self.regs = [0] * (r.EVENT_WINDOW * r.INPUT_REG_EVENT_REGS_PER_SLOT)
+        self.regs = [0] * (registers.EVENT_WINDOW * registers.INPUT_REG_EVENT_REGS_PER_SLOT)
         for seq in history:
-            slot = seq % r.EVENT_WINDOW
+            slot = seq % registers.EVENT_WINDOW
             self.regs[slot * 3 : slot * 3 + 3] = [seq, EventCode.CONFIG_CHANGED, 0]
 
     def read_input_registers(self, address, count=1):
-        assert address == r.INPUT_REG_EVENT_BASE
+        assert address == registers.INPUT_REG_EVENT_BASE
         return self.regs[:count]
 
 

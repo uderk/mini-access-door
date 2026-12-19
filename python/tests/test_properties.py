@@ -10,11 +10,10 @@ calls reset_shared_door() from conftest.py; its docstring says what it doesn't r
 from hypothesis import assume, given, settings
 from hypothesis import strategies as st
 
-from door_master import EventCode
-from door_master import registers as r
+from door_master import EventCode, registers
 
 pins = st.integers(min_value=0, max_value=9999)
-slots = st.integers(min_value=0, max_value=r.MAX_USERS - 1)
+slots = st.integers(min_value=0, max_value=registers.MAX_USERS - 1)
 
 SETTINGS = settings(
     max_examples=25,
@@ -25,8 +24,8 @@ SETTINGS = settings(
 def try_pin(door, pin: int):
     """Types the PIN and returns the resulting event as (code, data)."""
     door.enter_pin(f"{pin:04d}")
-    e = door.latest_event()
-    return e.code, e.data
+    event = door.latest_event()
+    return event.code, event.data
 
 
 @SETTINGS

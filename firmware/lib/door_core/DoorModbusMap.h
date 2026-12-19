@@ -12,7 +12,7 @@ class DoorModbusMap : public modbus::DataModel {
   // simHooks: expose the simulation-only registers (keypad and door sensor
   // injection). On real hardware these inputs come from physical devices.
   DoorModbusMap(DoorController& controller, bool simHooks)
-      : c_(controller), simHooks_(simHooks) {}
+      : controller_(controller), simHooks_(simHooks) {}
 
   // The transport sets the current time before each request.
   void setNow(uint32_t nowMs) { nowMs_ = nowMs; }
@@ -25,7 +25,7 @@ class DoorModbusMap : public modbus::DataModel {
   modbus::ExceptionCode writeHolding(uint16_t addr, uint16_t value) override;
 
  private:
-  DoorController& c_;
+  DoorController& controller_;
   bool simHooks_;
   uint32_t nowMs_ = 0;
 };
