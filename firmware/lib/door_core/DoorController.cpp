@@ -18,7 +18,7 @@ const Range kConfigRanges[kConfigFieldCount] = {
     {1, 3600, 10},  // HeldOpenTimeS
 };
 
-uint32_t seconds(uint16_t s) { return static_cast<uint32_t>(s) * 1000u; }
+uint32_t seconds(uint16_t count) { return static_cast<uint32_t>(count) * 1000u; }
 
 }  // namespace
 
@@ -144,18 +144,18 @@ uint16_t DoorController::pin(uint8_t slot) const {
 }
 
 bool DoorController::setConfig(ConfigField field, uint16_t value, uint32_t nowMs) {
-  const uint8_t i = static_cast<uint8_t>(field);
-  if (i >= kConfigFieldCount) return false;
-  if (value < kConfigRanges[i].min || value > kConfigRanges[i].max) return false;
+  const uint8_t index = static_cast<uint8_t>(field);
+  if (index >= kConfigFieldCount) return false;
+  if (value < kConfigRanges[index].min || value > kConfigRanges[index].max) return false;
   tick(nowMs);
-  config_[i] = value;
-  log(EventCode::ConfigChanged, i);
+  config_[index] = value;
+  log(EventCode::ConfigChanged, index);
   return true;
 }
 
 uint16_t DoorController::config(ConfigField field) const {
-  const uint8_t i = static_cast<uint8_t>(field);
-  return i < kConfigFieldCount ? config_[i] : 0;
+  const uint8_t index = static_cast<uint8_t>(field);
+  return index < kConfigFieldCount ? config_[index] : 0;
 }
 
 Event DoorController::eventSlot(uint8_t slot) const {

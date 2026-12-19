@@ -22,10 +22,10 @@ from .registers import CONFIG_REGISTERS, MAX_USERS
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(prog="door_master", description="Mini access door Modbus master")
-    p.add_argument("--host", default="127.0.0.1")
-    p.add_argument("--port", type=int, default=5020)
-    sub = p.add_subparsers(dest="cmd", required=True)
+    parser = argparse.ArgumentParser(prog="door_master", description="Mini access door Modbus master")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=5020)
+    sub = parser.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("status", help="show state, LEDs and config")
     pin = sub.add_parser("pin", help="set or clear a user PIN")
@@ -42,13 +42,13 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("events", help="show the recent events")
     sub.add_parser("watch", help="print new events as they happen (Ctrl+C to stop)")
 
-    args = p.parse_args(argv)
+    args = parser.parse_args(argv)
 
     try:
         with DoorClient(args.host, args.port) as door_:
             return run(args, door_)
-    except DoorError as e:
-        print(f"error: {e}", file=sys.stderr)
+    except DoorError as error:
+        print(f"error: {error}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         return 0
@@ -56,12 +56,12 @@ def main(argv: list[str] | None = None) -> int:
 
 def run(args, door: DoorClient) -> int:
     if args.cmd == "status":
-        s = door.status()
-        print(f"{'state':<18} {s.state.name}")
-        print(f"{'lock engaged':<18} {s.lock_engaged}")
-        print(f"{'door open':<18} {s.door_open}")
-        print(f"{'LEDs':<18} green={s.led_green} red={s.led_red}")
-        print(f"{'failed attempts':<18} {s.failed_attempts}")
+        status = door.status()
+        print(f"{'state':<18} {status.state.name}")
+        print(f"{'lock engaged':<18} {status.lock_engaged}")
+        print(f"{'door open':<18} {status.door_open}")
+        print(f"{'LEDs':<18} green={status.led_green} red={status.led_red}")
+        print(f"{'failed attempts':<18} {status.failed_attempts}")
         for name, value in door.get_config().items():
             print(f"{name:<18} {value}")
     elif args.cmd == "pin":
@@ -88,15 +88,15 @@ def run(args, door: DoorClient) -> int:
         for name, value in door.get_config().items():
             print(f"{name:<18} {value}")
     elif args.cmd == "events":
-        for e in door.events():
-            print(e)
+        for event in door.events():
+            print(event)
     elif args.cmd == "watch":
         last = door.status().event_seq
         print("watching events, Ctrl+C to stop")
         while True:
-            for e in door.events(since=last):
-                print(e)
-                last = e.seq
+            for event in door.events(since=last):
+                print(event)
+                last = event.seq
             time.sleep(0.2)
     return 0
 

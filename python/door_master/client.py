@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 from pymodbus.client import ModbusTcpClient
 
-from . import registers as r
+from . import registers
 
 # Every action is logged in plain words at INFO ("set PIN slot 0 = 1234"),
 # the Modbus requests behind it at DEBUG ("FC06 write HR 10 = 1234").
@@ -54,14 +54,14 @@ def newest_seq(seqs) -> int:
     The window is not always a run of consecutive numbers: right after the
     65535 -> 1 wrap, slot 0 keeps an older event until seq 8 overwrites it.
     """
-    present = set(seqs)
-    return next(s for s in present if not any(is_newer(t, s) for t in present))
+    in_window = set(seqs)
+    return next(seq for seq in in_window if not any(is_newer(other, seq) for other in in_window))
 
 
 @dataclass(frozen=True)
 class Event:
     seq: int
-    code: r.EventCode
+    code: registers.EventCode
     data: int
 
     def __str__(self) -> str:
@@ -73,14 +73,14 @@ class Event:
         return f"{self.code.name} {detail}" if detail else self.code.name
 
     def data_text(self) -> str:
-        if self.data == r.NO_DATA:
+        if self.data == registers.NO_DATA:
             return ""
-        if self.code == r.EventCode.ACCESS_GRANTED:
+        if self.code == registers.EventCode.ACCESS_GRANTED:
             return f"user slot {self.data}"
-        if self.code == r.EventCode.CONFIG_CHANGED:
+        if self.code == registers.EventCode.CONFIG_CHANGED:
             if self.data >= 0x100:
                 return f"PIN slot {self.data - 0x100}"
-            names = list(r.CONFIG_REGISTERS)
+            names = list(registers.CONFIG_REGISTERS)
             if self.data < len(names):
                 return names[self.data]
         return f"data={self.data}"
@@ -88,7 +88,7 @@ class Event:
 
 @dataclass(frozen=True)
 class Status:
-    state: r.State
+    state: registers.State
     lock_engaged: bool
     door_open: bool
     locked_out: bool
@@ -136,7 +136,7 @@ class DoorClient:
         if result.isError():
             code = getattr(result, "exception_code", None)
             try:
-                reason = f"{code:02d} {r.ModbusExceptionCode(code).name.lower().replace('_', ' ')}"
+                reason = f"{code:02d} {registers.ModbusExceptionCode(code).name.lower().replace('_', ' ')}"
             except (TypeError, ValueError):
                 reason = str(result)
             log.info("device refused %s: exception %s", what, reason)  # always visible
@@ -178,84 +178,84 @@ class DoorClient:
     # ---- device level ------------------------------------------------------
     def firmware_version(self) -> int:
         with self._quiet():
-            version = self.read_input_registers(r.INPUT_REG_FW_VERSION)[0]
+            version = self.read_input_registers(registers.INPUT_REG_FW_VERSION)[0]
         self._log("firmware version is %d.%d", version >> 8, version & 0xFF)
         return version
 
     def status(self) -> Status:
         with self._quiet():
-            ir = self.read_input_registers(r.INPUT_REG_STATE, 3)  # state, failed attempts, event seq
-            di = self.read_discrete_inputs(0, r.DISCRETE_INPUT_COUNT)
-        s = Status(
-            state=r.State(ir[0]),
-            failed_attempts=ir[1],
-            event_seq=ir[2],
-            lock_engaged=di[r.DISCRETE_INPUT_LOCK_ENGAGED],
-            door_open=di[r.DISCRETE_INPUT_DOOR_OPEN],
-            locked_out=di[r.DISCRETE_INPUT_LOCKED_OUT],
-            led_green=di[r.DISCRETE_INPUT_LED_GREEN],
-            led_red=di[r.DISCRETE_INPUT_LED_RED],
+            input_regs = self.read_input_registers(registers.INPUT_REG_STATE, 3)  # state, failed attempts, event seq
+            discrete_inputs = self.read_discrete_inputs(0, registers.DISCRETE_INPUT_COUNT)
+        status = Status(
+            state=registers.State(input_regs[0]),
+            failed_attempts=input_regs[1],
+            event_seq=input_regs[2],
+            lock_engaged=discrete_inputs[registers.DISCRETE_INPUT_LOCK_ENGAGED],
+            door_open=discrete_inputs[registers.DISCRETE_INPUT_DOOR_OPEN],
+            locked_out=discrete_inputs[registers.DISCRETE_INPUT_LOCKED_OUT],
+            led_green=discrete_inputs[registers.DISCRETE_INPUT_LED_GREEN],
+            led_red=discrete_inputs[registers.DISCRETE_INPUT_LED_RED],
         )
         self._log(
             "status snapshot: state=%s | lock=%s | door=%s | green LED=%s | red LED=%s"
             " | failed attempts=%d | last event=#%d",
-            s.state.name,
-            "engaged" if s.lock_engaged else "released",
-            "open" if s.door_open else "closed",
-            "on" if s.led_green else "off",
-            "on" if s.led_red else "off",
-            s.failed_attempts,
-            s.event_seq,
+            status.state.name,
+            "engaged" if status.lock_engaged else "released",
+            "open" if status.door_open else "closed",
+            "on" if status.led_green else "off",
+            "on" if status.led_red else "off",
+            status.failed_attempts,
+            status.event_seq,
         )
-        return s
+        return status
 
-    def state(self) -> r.State:
+    def state(self) -> registers.State:
         with self._quiet():
-            state = r.State(self.read_input_registers(r.INPUT_REG_STATE)[0])
+            state = registers.State(self.read_input_registers(registers.INPUT_REG_STATE)[0])
         self._log("state is %s", state.name)
         return state
 
     def set_pin(self, slot: int, pin: int | None) -> None:
         self._log("set PIN slot %d = %s", slot, "empty" if pin is None else pin)
         with self._quiet():
-            self.write_register(r.HOLDING_REG_PIN_BASE + slot, r.EMPTY_PIN if pin is None else pin)
+            self.write_register(registers.HOLDING_REG_PIN_BASE + slot, registers.EMPTY_PIN if pin is None else pin)
 
     def get_pin(self, slot: int) -> int | None:
         with self._quiet():
-            value = self.read_holding_registers(r.HOLDING_REG_PIN_BASE + slot)[0]
-        pin = None if value == r.EMPTY_PIN else value
+            value = self.read_holding_registers(registers.HOLDING_REG_PIN_BASE + slot)[0]
+        pin = None if value == registers.EMPTY_PIN else value
         self._log("PIN slot %d is %s", slot, "empty" if pin is None else pin)
         return pin
 
     def clear_pins(self) -> None:
         """Empties every PIN slot in one request."""
-        self._log("clear all %d PIN slots", r.MAX_USERS)
+        self._log("clear all %d PIN slots", registers.MAX_USERS)
         with self._quiet():
-            self.write_registers(r.HOLDING_REG_PIN_BASE, [r.EMPTY_PIN] * r.MAX_USERS)
+            self.write_registers(registers.HOLDING_REG_PIN_BASE, [registers.EMPTY_PIN] * registers.MAX_USERS)
 
     def set_config(self, name: str, value: int) -> None:
         self._log("set %s = %d", name, value)
         with self._quiet():
-            self.write_register(r.CONFIG_REGISTERS[name], value)
+            self.write_register(registers.CONFIG_REGISTERS[name], value)
 
     def get_config(self) -> dict[str, int]:
         with self._quiet():
-            values = self.read_holding_registers(0, len(r.CONFIG_REGISTERS))
-        config = dict(zip(r.CONFIG_REGISTERS, values, strict=True))
+            values = self.read_holding_registers(0, len(registers.CONFIG_REGISTERS))
+        config = dict(zip(registers.CONFIG_REGISTERS, values, strict=True))
         self._log("config is %s", ", ".join(f"{k}={v}" for k, v in config.items()))
         return config
 
     def remote_unlock(self) -> None:
         self._log("remote unlock")
         with self._quiet():
-            self.write_coil(r.COIL_REMOTE_UNLOCK, True)
+            self.write_coil(registers.COIL_REMOTE_UNLOCK, True)
 
     # ---- simulation hooks (only on the simulator) -------------------------
     def press_keys(self, keys: str) -> None:
         self._log("keypad: %s", keys)
         with self._quiet():
             for key in keys:
-                self.write_register(r.HOLDING_REG_SIM_KEYPAD, ord(key))
+                self.write_register(registers.HOLDING_REG_SIM_KEYPAD, ord(key))
 
     def enter_pin(self, pin: str) -> None:
         """Types the PIN followed by '#'. Pass a string to keep leading zeros."""
@@ -264,7 +264,7 @@ class DoorClient:
     def set_door_open(self, open_: bool) -> None:
         self._log("door sensor: %s", "open" if open_ else "closed")
         with self._quiet():
-            self.write_register(r.HOLDING_REG_SIM_DOOR_SENSOR, 1 if open_ else 0)
+            self.write_register(registers.HOLDING_REG_SIM_DOOR_SENSOR, 1 if open_ else 0)
 
     # ---- events ------------------------------------------------------------
     def events(self, since: int = 0) -> list[Event]:
@@ -289,11 +289,11 @@ class DoorClient:
         the last poll, the oldest ones were overwritten; the second value says
         how many, so the caller can report the gap instead of missing it.
         """
-        count = r.EVENT_WINDOW * r.INPUT_REG_EVENT_REGS_PER_SLOT
-        regs = self.read_input_registers(r.INPUT_REG_EVENT_BASE, count)
+        count = registers.EVENT_WINDOW * registers.INPUT_REG_EVENT_REGS_PER_SLOT
+        regs = self.read_input_registers(registers.INPUT_REG_EVENT_BASE, count)
         window = [
-            Event(regs[i], r.EventCode(regs[i + 1]), regs[i + 2])
-            for i in range(0, count, r.INPUT_REG_EVENT_REGS_PER_SLOT)
+            Event(regs[i], registers.EventCode(regs[i + 1]), regs[i + 2])
+            for i in range(0, count, registers.INPUT_REG_EVENT_REGS_PER_SLOT)
             if regs[i] != 0
         ]
         if not window:

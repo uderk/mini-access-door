@@ -36,19 +36,19 @@ enum FunctionCode : uint8_t {
 class DataModel {
  public:
   virtual ~DataModel() {}
-  virtual ExceptionCode readCoil(uint16_t addr, bool& out) = 0;
-  virtual ExceptionCode readDiscreteInput(uint16_t addr, bool& out) = 0;
-  virtual ExceptionCode readHolding(uint16_t addr, uint16_t& out) = 0;
-  virtual ExceptionCode readInput(uint16_t addr, uint16_t& out) = 0;
-  virtual ExceptionCode writeCoil(uint16_t addr, bool value) = 0;
-  virtual ExceptionCode writeHolding(uint16_t addr, uint16_t value) = 0;
+  virtual ExceptionCode readCoil(uint16_t address, bool& out) = 0;
+  virtual ExceptionCode readDiscreteInput(uint16_t address, bool& out) = 0;
+  virtual ExceptionCode readHolding(uint16_t address, uint16_t& out) = 0;
+  virtual ExceptionCode readInput(uint16_t address, uint16_t& out) = 0;
+  virtual ExceptionCode writeCoil(uint16_t address, bool value) = 0;
+  virtual ExceptionCode writeHolding(uint16_t address, uint16_t value) = 0;
 };
 
 constexpr size_t kMaxPduSize = 253;
 
-// Processes one request PDU and writes the response PDU into `resp`
+// Processes one request PDU and writes the response PDU into `response`
 // (which must hold at least kMaxPduSize bytes).
 // Returns the response length in bytes (normal or exception response).
-size_t processPdu(DataModel& model, const uint8_t* req, size_t reqLen, uint8_t* resp);
+size_t processPdu(DataModel& model, const uint8_t* request, size_t reqLen, uint8_t* response);
 
 }  // namespace modbus

@@ -16,7 +16,7 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 using socket_t = SOCKET;
-static void closeSocket(socket_t s) { closesocket(s); }
+static void closeSocket(socket_t sock) { closesocket(sock); }
 #else
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -25,7 +25,7 @@ static void closeSocket(socket_t s) { closesocket(s); }
 #include <unistd.h>
 using socket_t = int;
 static const socket_t INVALID_SOCKET = -1;
-static void closeSocket(socket_t s) { close(s); }
+static void closeSocket(socket_t sock) { close(sock); }
 #endif
 
 #include "DoorController.h"
@@ -65,37 +65,37 @@ const char* eventName(door::EventCode code) {
 }
 
 // Prints what an event's data field means, in words.
-void printEventData(const door::Event& e) {
+void printEventData(const door::Event& event) {
   using door::EventCode;
   static const char* const kConfigNames[door::kConfigFieldCount] = {
       "unlock_time_s", "lockout_threshold", "lockout_time_s", "held_open_time_s"};
-  if (e.data == door::kNoData) return;
-  if (e.code == EventCode::AccessGranted) {
-    std::printf(" user slot %u", static_cast<unsigned>(e.data));
-  } else if (e.code == EventCode::ConfigChanged && e.data >= 0x100) {
-    std::printf(" PIN slot %u", static_cast<unsigned>(e.data - 0x100));
-  } else if (e.code == EventCode::ConfigChanged && e.data < door::kConfigFieldCount) {
-    std::printf(" %s", kConfigNames[e.data]);
+  if (event.data == door::kNoData) return;
+  if (event.code == EventCode::AccessGranted) {
+    std::printf(" user slot %u", static_cast<unsigned>(event.data));
+  } else if (event.code == EventCode::ConfigChanged && event.data >= 0x100) {
+    std::printf(" PIN slot %u", static_cast<unsigned>(event.data - 0x100));
+  } else if (event.code == EventCode::ConfigChanged && event.data < door::kConfigFieldCount) {
+    std::printf(" %s", kConfigNames[event.data]);
   } else {
-    std::printf(" data=%u", static_cast<unsigned>(e.data));
+    std::printf(" data=%u", static_cast<unsigned>(event.data));
   }
 }
 
 // Prints events that appeared since the last call.
-void printNewEvents(const door::DoorController& c, uint16_t& lastPrinted) {
-  while (lastPrinted != c.eventSeq()) {
+void printNewEvents(const door::DoorController& door, uint16_t& lastPrinted) {
+  while (lastPrinted != door.eventSeq()) {
     uint16_t next = static_cast<uint16_t>(lastPrinted + 1);
     // cppcheck thinks next > 0 here, but 65535 + 1 wraps to 0 in the cast; seq 0 is never used.
     // cppcheck-suppress knownConditionTrueFalse
     if (next == 0) next = 1;
-    const door::Event e = c.eventSlot(static_cast<uint8_t>(next % door::kEventWindow));
-    if (e.seq != next) {
+    const door::Event event = door.eventSlot(static_cast<uint8_t>(next % door::kEventWindow));
+    if (event.seq != next) {
       // Overwritten before we printed it: the console fell behind. Skip ahead.
       std::printf("  ... events up to #%u lost from the window\n", static_cast<unsigned>(next));
     } else {
-      std::printf("[%9.3f s] #%-5u %-18s", nowMs() / 1000.0, static_cast<unsigned>(e.seq),
-                  eventName(e.code));
-      printEventData(e);
+      std::printf("[%9.3f s] #%-5u %-18s", nowMs() / 1000.0, static_cast<unsigned>(event.seq),
+                  eventName(event.code));
+      printEventData(event);
       std::printf("\n");
     }
     lastPrinted = next;
@@ -114,26 +114,26 @@ bool serveFrames(Client& client, door::DoorModbusMap& map) {
   // MBAP header: transaction id (2), protocol id (2, must be 0),
   //              length (2, = unit id + PDU), unit id (1)
   while (client.buffer.size() >= 7) {
-    const uint8_t* h = client.buffer.data();
-    const uint16_t protocolId = static_cast<uint16_t>((h[2] << 8) | h[3]);
-    const uint16_t length = static_cast<uint16_t>((h[4] << 8) | h[5]);
+    const uint8_t* header = client.buffer.data();
+    const uint16_t protocolId = static_cast<uint16_t>((header[2] << 8) | header[3]);
+    const uint16_t length = static_cast<uint16_t>((header[4] << 8) | header[5]);
     if (protocolId != 0 || length < 2 || length > 1 + modbus::kMaxPduSize) return false;
 
     const size_t frameSize = 6u + length;
     if (client.buffer.size() < frameSize) return true;  // wait for the rest
 
-    uint8_t resp[7 + modbus::kMaxPduSize];
+    uint8_t response[7 + modbus::kMaxPduSize];
     map.setNow(nowMs());
-    const size_t pduLen = modbus::processPdu(map, h + 7, length - 1u, resp + 7);
-    if (pduLen > 0) {
-      resp[0] = h[0];  // same transaction id
-      resp[1] = h[1];
-      resp[2] = 0;
-      resp[3] = 0;
-      resp[4] = static_cast<uint8_t>((pduLen + 1) >> 8);
-      resp[5] = static_cast<uint8_t>((pduLen + 1) & 0xFF);
-      resp[6] = h[6];  // same unit id
-      send(client.sock, reinterpret_cast<const char*>(resp), static_cast<int>(7 + pduLen), 0);
+    const size_t pduLength = modbus::processPdu(map, header + 7, length - 1u, response + 7);
+    if (pduLength > 0) {
+      response[0] = header[0];  // same transaction id
+      response[1] = header[1];
+      response[2] = 0;
+      response[3] = 0;
+      response[4] = static_cast<uint8_t>((pduLength + 1) >> 8);
+      response[5] = static_cast<uint8_t>((pduLength + 1) & 0xFF);
+      response[6] = header[6];  // same unit id
+      send(client.sock, reinterpret_cast<const char*>(response), static_cast<int>(7 + pduLength), 0);
     }
     client.buffer.erase(client.buffer.begin(), client.buffer.begin() + frameSize);
   }
@@ -175,14 +175,14 @@ int main(int argc, char** argv) {
   int yes = 1;
   setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&yes), sizeof(yes));
 
-  sockaddr_in addr{};
-  addr.sin_family = AF_INET;
-  addr.sin_port = htons(static_cast<uint16_t>(port));
-  if (inet_pton(AF_INET, host.c_str(), &addr.sin_addr) != 1) {
+  sockaddr_in address{};
+  address.sin_family = AF_INET;
+  address.sin_port = htons(static_cast<uint16_t>(port));
+  if (inet_pton(AF_INET, host.c_str(), &address.sin_addr) != 1) {
     std::fprintf(stderr, "invalid host: %s\n", host.c_str());
     return 1;
   }
-  if (bind(listener, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0 ||
+  if (bind(listener, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0 ||
       listen(listener, 4) != 0) {
     std::fprintf(stderr, "cannot listen on %s:%d\n", host.c_str(), port);
     return 1;
@@ -204,39 +204,39 @@ int main(int argc, char** argv) {
     FD_ZERO(&readSet);
     FD_SET(listener, &readSet);
     socket_t maxFd = listener;
-    for (const Client& c : clients) {
-      FD_SET(c.sock, &readSet);
-      if (c.sock > maxFd) maxFd = c.sock;
+    for (const Client& client : clients) {
+      FD_SET(client.sock, &readSet);
+      if (client.sock > maxFd) maxFd = client.sock;
     }
 
     timeval timeout{0, 10 * 1000};  // 10 ms: also the tick rate of the device logic
     const int ready = select(static_cast<int>(maxFd + 1), &readSet, nullptr, nullptr, &timeout);
 
     if (ready > 0 && FD_ISSET(listener, &readSet)) {
-      socket_t s = accept(listener, nullptr, nullptr);
-      if (s != INVALID_SOCKET) {
-        if (clients.size() >= kMaxClients) closeSocket(s);
-        else clients.push_back(Client{s, {}});
+      socket_t clientSocket = accept(listener, nullptr, nullptr);
+      if (clientSocket != INVALID_SOCKET) {
+        if (clients.size() >= kMaxClients) closeSocket(clientSocket);
+        else clients.push_back(Client{clientSocket, {}});
       }
     }
 
     for (size_t i = 0; i < clients.size();) {
-      Client& c = clients[i];
+      Client& client = clients[i];
       bool keep = true;
-      if (ready > 0 && FD_ISSET(c.sock, &readSet)) {
-        char buf[512];
-        const int n = recv(c.sock, buf, sizeof(buf), 0);
-        if (n <= 0) {
+      if (ready > 0 && FD_ISSET(client.sock, &readSet)) {
+        char chunk[512];
+        const int received = recv(client.sock, chunk, sizeof(chunk), 0);
+        if (received <= 0) {
           keep = false;
         } else {
-          c.buffer.insert(c.buffer.end(), buf, buf + n);
-          keep = serveFrames(c, map);
+          client.buffer.insert(client.buffer.end(), chunk, chunk + received);
+          keep = serveFrames(client, map);
         }
       }
       if (keep) {
         ++i;
       } else {
-        closeSocket(c.sock);
+        closeSocket(client.sock);
         clients.erase(clients.begin() + static_cast<long>(i));
       }
     }

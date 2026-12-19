@@ -88,9 +88,9 @@ def test_lockout_and_recovery(door):
     for wrong in ("1111", "2222", "3333"):
         door.enter_pin(wrong)
 
-    s = door.status()
-    assert s.state == State.LOCKED_OUT
-    assert s.led_red
+    locked_out = door.status()
+    assert locked_out.state == State.LOCKED_OUT
+    assert locked_out.led_red
 
     door.enter_pin("1234")  # correct, but locked out
     assert door.state() == State.LOCKED_OUT

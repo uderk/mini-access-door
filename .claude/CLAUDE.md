@@ -69,7 +69,8 @@ All of them are must-rules.
     to its own `tmp_path`.
 12. Device tests use the `door` or `raw_door` fixture, never their own simulator or `DoorClient`: each test
     gets a fresh device and its log in the report. Cleanup lives in fixtures, never at the end of a test,
-    so it also runs when the test fails.
+    so it also runs when the test fails. Tests that need no device (like `test_client_events.py`) may use a
+    fake client instead.
 13. The only exception to a fresh device is `shared_door`, and only for Hypothesis tests. Every example starts
     with the shared reset from `conftest.py` (`reset_shared_door()`), whose docstring says what it does not
     reset. These tests have no device log per example; Hypothesis reports the failing example instead.
@@ -89,9 +90,13 @@ All of them are must-rules.
 
 17. Names say what something is, in words. Register constants start with the Modbus table they belong to:
     `DISCRETE_INPUT_`, `COIL_`, `INPUT_REG_`, `HOLDING_REG_` (never `DI_`, `CO_`, `IR_`, `HR_`). A `_COUNT`
-    constant is a number of items, not an address, and says so in a comment. Variables and functions get
-    meaningful names: no single letters (except `i` in a short loop) and no made-up abbreviations; common
-    ones (REG, PIN, LED, FW, SIM) are fine.
+    constant is a number of items, not an address, and says so in a comment. Variables, parameters and
+    functions get meaningful names, in Python and C++: no single letters and no made-up abbreviations; common
+    ones (REG, PIN, LED, FW, SIM, and the Modbus terms PDU and MBAP) are fine. Other Modbus abbreviations are
+    spelled out (`functionCode`, `address`, `quantity`, `request`, `response`, `exceptionCode`); the glossary
+    at the top of `ModbusPdu.cpp` maps them. A single letter is allowed only as a loop counter (`i`) or as the
+    item of a one-line loop or comprehension whose collection has a clear name (`[e.seq for e in events]`);
+    `for s in range(3)` is not clear, `for slot in range(3)` is.
 
 ### Not findings
 
