@@ -28,6 +28,14 @@ def test_unmapped_register_gives_illegal_address(raw_door):
     assert err.value.exception_code == registers.ModbusExceptionCode.ILLEGAL_DATA_ADDRESS
 
 
+def test_failed_range_read_names_the_whole_range(raw_door):
+    """When reading several registers fails, the error names the whole range, not only the first one"""
+    with pytest.raises(DoorError) as err:
+        raw_door.read_holding_registers(0, count=11)  # 0..10 crosses the unmapped gap 4..9
+    assert err.value.exception_code == registers.ModbusExceptionCode.ILLEGAL_DATA_ADDRESS
+    assert "read holding registers 0..10 failed" in str(err.value)
+
+
 @pytest.mark.parametrize(
     "name, value",
     [("unlock_time_s", 0), ("unlock_time_s", 256), ("lockout_threshold", 11), ("lockout_time_s", 3601)],

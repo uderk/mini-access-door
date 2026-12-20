@@ -143,15 +143,22 @@ class DoorClient:
             raise DoorError(f"{what} failed: {result}", code)
         return result
 
+    @staticmethod
+    def _describe(action: str, kind: str, address: int, count: int) -> str:
+        """'read input register 5' for one address, 'read input registers 10..33' for a range."""
+        if count == 1:
+            return f"{action} {kind} {address}"
+        return f"{action} {kind}s {address}..{address + count - 1}"
+
     def read_input_registers(self, address: int, count: int = 1) -> list[int]:
         response = self._client.read_input_registers(address, count=count)
-        values = self._check(response, f"read input register {address}").registers
+        values = self._check(response, self._describe("read", "input register", address, count)).registers
         self._log("read input registers %d..%d -> %s (function code 04)", address, address + count - 1, values)
         return values
 
     def read_holding_registers(self, address: int, count: int = 1) -> list[int]:
         response = self._client.read_holding_registers(address, count=count)
-        values = self._check(response, f"read holding register {address}").registers
+        values = self._check(response, self._describe("read", "holding register", address, count)).registers
         self._log("read holding registers %d..%d -> %s (function code 03)", address, address + count - 1, values)
         return values
 
@@ -160,18 +167,20 @@ class DoorClient:
         self._log("write holding register %d = %d (function code 06)", address, value)
 
     def write_registers(self, address: int, values: list[int]) -> None:
-        self._check(self._client.write_registers(address, values), f"write holding registers {address}.. = {values}")
+        what = f"{self._describe('write', 'holding register', address, len(values))} = {values}"
+        self._check(self._client.write_registers(address, values), what)
         self._log("write holding registers %d..%d = %s (function code 16)", address, address + len(values) - 1, values)
 
     def read_discrete_inputs(self, address: int, count: int = 1) -> list[bool]:
         response = self._client.read_discrete_inputs(address, count=count)
-        bits = self._check(response, f"read discrete input {address}").bits[:count]
+        bits = self._check(response, self._describe("read", "discrete input", address, count)).bits[:count]
         bits_as_numbers = [int(b) for b in bits]
         self._log("read discrete inputs %d..%d -> %s (function code 02)", address, address + count - 1, bits_as_numbers)
         return bits
 
     def read_coils(self, address: int, count: int = 1) -> list[bool]:
-        bits = self._check(self._client.read_coils(address, count=count), f"read coil {address}").bits[:count]
+        response = self._client.read_coils(address, count=count)
+        bits = self._check(response, self._describe("read", "coil", address, count)).bits[:count]
         self._log("read coils %d..%d -> %s (function code 01)", address, address + count - 1, [int(b) for b in bits])
         return bits
 
