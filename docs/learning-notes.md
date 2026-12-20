@@ -27,7 +27,7 @@ This is the **ports and adapters** pattern. The logic is tested once, quickly, w
 
 ## 3. Design questions found while building (good discussion material)
 
-1. **Partial writes.** FC16 writes registers one by one. If the 3rd of 5 values is invalid, the first 2 are already written. The Modbus spec does not forbid this. Should the device validate everything first? There is a test that documents today's behaviour: `test_write_multiple_is_not_atomic`.
+1. **Partial writes.** Function code 16 writes registers one by one. If the 3rd of 5 values is invalid, the first 2 are already written. The Modbus spec does not forbid this. Should the device validate everything first? There is a test that documents today's behaviour: `test_write_multiple_is_not_atomic`.
 2. **PINs are readable over Modbus.** Anyone on the network can read registers 10–17. Modbus has no authentication at all. → Phase 3 (security): threat-model this device with STRIDE.
 3. **Remote unlock ends a lockout.** Is that right? An operator override is realistic, but it is a policy decision that should be written down.
 4. **The event window holds only 8 events.** If the master polls too slowly, events are lost. The simulator console prints a warning when that happens. How would you detect it from the master side? (Hint: gaps in `seq`.)
