@@ -30,6 +30,7 @@ Follow these steps exactly, in order. Steps 1, 4 and 5 must run as separate agen
 2. **Read earlier reviews.** Run `gh pr view <PR> --comments`.
    - If the newest `<!-- reviewed-up-to: <sha> -->` marker names the head commit and `--rerun` wasn't given, stop: this commit was already reviewed.
    - Note the issues listed in earlier "Code review" summaries. Step 6 needs them.
+   - Work out the **review round**: the number of different commits named in earlier markers, plus 1 if the head commit is not one of them. The first review is round 1; the review after the first round of fixes is round 2. A rerun of the same commit keeps its round.
 
 3. **Get the whole PR** with `gh pr diff <PR>`. Always review the whole PR, never only the newest commits: a change can only be judged together with the rest of the PR. The rules are in `.claude/CLAUDE.md`.
 
@@ -60,6 +61,8 @@ Follow these steps exactly, in order. Steps 1, 4 and 5 must run as separate agen
    - explains *why* the change is better, not only what to change;
    - is not pure taste (one valid style versus another), and not something ruff or cppcheck catch.
 
+   Suggestions are made only in rounds 1 and 2 (see step 2). From round 3 on, don't look for suggestions: only issues (bugs and rule breaks). By then the owner has had two chances to improve the code, and new suggestions on every fix would never end.
+
    After step 5, keep at most 5 suggestions per review: the most valuable ones.
 
 5. **Check every issue.** For each one, start an agent that confirms it in the code: opus for bugs, sonnet for rule breaks.
@@ -77,14 +80,14 @@ Follow these steps exactly, in order. Steps 1, 4 and 5 must run as separate agen
    - Always finish with one summary comment via `gh pr comment`, even when inline comments were posted:
 
 ```
-## Code review (whole PR at <head sha, 7 characters>)
+## Code review (whole PR at <head sha, 7 characters>, round <N>)
 
 No issues found. Checked for bugs and CLAUDE.md compliance.
   or
 Found N issue(s), see the inline comments:
 - <file>:<line> <one-line description>  (add "(raised earlier)" if an earlier summary listed it)
 
-Suggestions (non-blocking), only if there are any:
+Suggestions (non-blocking), only in rounds 1 and 2 and only if there are any:
 - <file>:<line> <one-line description>  (add "(raised earlier)" if an earlier summary listed it)
 
 <!-- reviewed-up-to: <full head sha> -->
