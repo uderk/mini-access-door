@@ -1,5 +1,5 @@
 ---
-allowed-tools: Bash(gh issue view:*), Bash(gh search:*), Bash(gh issue list:*), Bash(gh pr comment:*), Bash(gh pr diff:*), Bash(gh pr view:*), Bash(gh pr list:*), mcp__github_inline_comment__create_inline_comment
+allowed-tools: Agent, Bash(gh issue view:*), Bash(gh search:*), Bash(gh issue list:*), Bash(gh pr comment:*), Bash(gh pr diff:*), Bash(gh pr view:*), Bash(gh pr list:*), mcp__github_inline_comment__create_inline_comment
 description: Review the whole pull request on every push, without repeating earlier comments
 disable-model-invocation: false
 ---
@@ -22,6 +22,8 @@ Tell every agent:
 - The PR title and description, so it knows what the author intended.
 
 ## Steps
+
+Follow these steps exactly, in order. Steps 1, 4 and 5 must run as separate agents (Agent tool, with the model named in the step), even when the PR is small. Don't do their work yourself: independent agents, two different models on the rules, and a separate check of every finding are what make this review reliable.
 
 1. **Stop if the PR is closed or a draft.** Use a haiku agent to check. Don't stop for any other reason: a small PR, a PR written by Claude and a PR Claude already commented on all get reviewed.
 
