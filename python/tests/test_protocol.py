@@ -22,10 +22,11 @@ def test_factory_defaults(raw_door):
 
 
 def test_unmapped_register_gives_illegal_address(raw_door):
-    """Reading a register that doesn't exist returns 'illegal data address'"""
+    """Reading a register that doesn't exist returns 'illegal data address', and the error names that register"""
     with pytest.raises(DoorError) as err:
         raw_door.read_holding_registers(50)
     assert err.value.exception_code == registers.ModbusExceptionCode.ILLEGAL_DATA_ADDRESS
+    assert "read holding register 50 failed" in str(err.value)
 
 
 def test_failed_range_read_names_the_whole_range(raw_door):
