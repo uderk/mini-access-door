@@ -25,8 +25,15 @@ on:
     types: [created]
 
 # A new push or review request on the same PR cancels a review that is still running.
+# Any other comment gets a group of its own: concurrency applies before the job's `if`, so
+# without this the reviewer's own summary comment started a run that cancelled the review.
 concurrency:
-  group: code-review-${{ github.event.pull_request.number || github.event.issue.number }}
+  group: >-
+    ${{ (github.event_name == 'pull_request' ||
+         (contains(github.event.comment.body, '@claude review') &&
+          github.event.comment.author_association == 'OWNER'))
+        && format('code-review-{0}', github.event.pull_request.number || github.event.issue.number)
+        || format('code-review-ignored-{0}', github.run_id) }}
   cancel-in-progress: true
 
 jobs:
