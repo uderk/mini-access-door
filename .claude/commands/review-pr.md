@@ -30,7 +30,7 @@ Follow these steps exactly, in order. Steps 1, 4 and 5 must run as separate agen
 2. **Read earlier reviews.** Run `gh pr view <PR> --comments`.
    - If the newest `<!-- reviewed-up-to: <sha> -->` marker names the head commit and `--rerun` wasn't given, stop: this commit was already reviewed.
    - Note the issues listed in earlier "Code review" summaries. Step 6 needs them.
-   - Work out the **review round**: the number of different commits named in earlier markers, plus 1 if the head commit is not one of them. The first review is round 1; the review after the first round of fixes is round 2. A rerun of the same commit keeps its round.
+   - Find the **review round**. Each reviewed commit is one round: count the different commits in earlier markers, and add 1 if the head commit is new. A rerun of the same commit stays in its round.
 
 3. **Get the whole PR** with `gh pr diff <PR>`. Always review the whole PR, never only the newest commits: a change can only be judged together with the rest of the PR. The rules are in `.claude/CLAUDE.md`.
 
