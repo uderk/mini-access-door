@@ -80,11 +80,11 @@ Follow these steps exactly, in order. Steps 1, 4 and 5 must run as separate agen
    - Always finish with one summary comment via `gh pr comment`, even when inline comments were posted:
 
 ```
-## Code review (whole PR at <head sha, 7 characters>, round <N>)
+## Code review (whole PR at <head sha, 7 characters>, round <round>)
 
 No issues found. Checked for bugs and CLAUDE.md compliance.
   or
-Found N issue(s), see the inline comments:
+Found <number of issues> issue(s), see the inline comments:
 - <file>:<line> <one-line description>  (add "(raised earlier)" if an earlier summary listed it)
 
 Suggestions (non-blocking), only in rounds 1 and 2 and only if there are any:
