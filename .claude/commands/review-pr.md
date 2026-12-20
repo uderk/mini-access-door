@@ -16,6 +16,9 @@ Changed for this project:
   - Every review ends with a summary comment that carries the marker, also when inline comments
     were posted, so the next run knows where to start.
   - The CLAUDE.md files are listed directly (this project keeps its rules in .claude/CLAUDE.md).
+  - Bugs that depend on input or state are flagged when the agent can name a concrete valid case
+    (boundary value, wraparound, request sequence) and the wrong result; the plugin dropped all of
+    them. For a device, most real bugs are of this kind. Guesses are still not flagged.
 -->
 
 Provide a code review for the given pull request.
@@ -60,18 +63,19 @@ To do this, follow these steps precisely:
    **CRITICAL: We only want HIGH SIGNAL issues.** Flag issues where:
    - The code will fail to compile or parse (syntax errors, type errors, missing imports, unresolved references)
    - The code will definitely produce wrong results regardless of inputs (clear logic errors)
+   - The code produces a wrong result for a concrete input or state that is valid according to docs/register-map.md or the Modbus spec (for example a boundary value, a wraparound, or a specific sequence of requests). Name the case and the wrong result it gives.
    - Clear, unambiguous CLAUDE.md violations where you can quote the exact rule being broken
 
    Do NOT flag:
    - Code style or quality concerns
-   - Potential issues that depend on specific inputs or state
+   - Guesses ("this might fail if..."): issues where you cannot name a concrete valid case and the wrong result
    - Subjective suggestions or improvements
 
    If you are not certain an issue is real, do not flag it. False positives erode trust and waste reviewer time.
 
    In addition to the above, each subagent should be told the PR title and description. This will help provide context regarding the author's intent.
 
-6. For each issue found in the previous step, launch parallel subagents to validate the issue. These subagents should get the PR title and description along with a description of the issue. The agent's job is to review the issue to validate that the stated issue is truly an issue with high confidence. For example, if an issue such as "variable is not defined" was flagged, the subagent's job would be to validate that is actually true in the code. Another example would be CLAUDE.md issues. The agent should validate that the CLAUDE.md rule that was violated is scoped for this file and is actually violated. Use Opus subagents for bugs and logic issues, and sonnet agents for CLAUDE.md violations.
+6. For each issue found in the previous step, launch parallel subagents to validate the issue. These subagents should get the PR title and description along with a description of the issue. The agent's job is to review the issue to validate that the stated issue is truly an issue with high confidence. For example, if an issue such as "variable is not defined" was flagged, the subagent's job would be to validate that is actually true in the code. For an issue that depends on input or state, the subagent should check that the named case is valid according to docs/register-map.md or the Modbus spec, and trace the code to confirm it gives the stated wrong result. Another example would be CLAUDE.md issues. The agent should validate that the CLAUDE.md rule that was violated is scoped for this file and is actually violated. Use Opus subagents for bugs and logic issues, and sonnet agents for CLAUDE.md violations.
 
 7. Filter out any issues that were not validated in step 6. This step will give us our list of high signal issues for our review.
 
