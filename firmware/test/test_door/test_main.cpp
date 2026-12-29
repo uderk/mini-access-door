@@ -76,12 +76,12 @@ void test_too_short_and_too_long_entries_are_denied() {
   TEST_ASSERT_STATE(State::Locked, door.state());
 }
 
-void test_timeout_resets_entry_partialPin() {
+void test_half_typed_pin_is_forgotten_after_the_timeout() {
   uint32_t now = 0;
   DoorController door(now);
   door.setPin(0, 1234, now);
   type(door, "12", now);
-  now += 6000;  // default unlock time is 5 s
+  now += kKeypadTimeoutMs + 1000;  // well past the keypad timeout: "12" is thrown away
   door.tick(now);
   now += 4000;
   type(door, "34#", now);
@@ -89,12 +89,12 @@ void test_timeout_resets_entry_partialPin() {
   TEST_ASSERT_STATE(State::Locked, door.state());
 }
 
-void test_timeout_resets_entry_fullPin() {
+void test_new_pin_is_accepted_after_an_earlier_entry_timed_out() {
   uint32_t now = 0;
   DoorController door(now);
   door.setPin(0, 1234, now);
   type(door, "123", now);
-  now += 6000;  // default unlock time is 5 s
+  now += kKeypadTimeoutMs + 1000;  // well past the keypad timeout: "123" is thrown away
   door.tick(now);
   now += 1000;
   type(door, "1234#", now);
@@ -337,8 +337,8 @@ int main(int argc, char** argv) {
   RUN_SELECTED(test_event_window_keeps_newest_events);
   RUN_SELECTED(test_timers_survive_millis_wraparound);
   RUN_SELECTED(test_event_seq_wraps_to_one_skipping_zero);
-  RUN_SELECTED(test_timeout_resets_entry_partialPin);
-  RUN_SELECTED(test_timeout_resets_entry_fullPin);
+  RUN_SELECTED(test_half_typed_pin_is_forgotten_after_the_timeout);
+  RUN_SELECTED(test_new_pin_is_accepted_after_an_earlier_entry_timed_out);
   RUN_SELECTED(test_slow_typist_with_short_pauses_gets_in);
   RUN_SELECTED(test_entry_kept_until_just_before_the_timeout);
   RUN_SELECTED(test_entry_cleared_at_exactly_the_timeout);
