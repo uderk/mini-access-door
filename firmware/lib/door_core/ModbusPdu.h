@@ -6,7 +6,7 @@
 //     slave address + CRC for Modbus RTU over serial.
 //
 // This file only handles the PDU. The simulator wraps it in TCP framing (Stage A);
-// the Arduino will wrap the very same code in RTU framing (Stage C).
+// ModbusRtu.h wraps the very same code in RTU framing for serial lines (Wokwi, the Arduino).
 #pragma once
 
 #include <stddef.h>
