@@ -191,6 +191,8 @@ def test_sizes_and_special_values_match_between_firmware_and_python():
         "empty PIN marker": constants["kEmptyPin"],
         "no-data marker": constants["kNoData"],
         "keypad timeout (ms)": constants["kKeypadTimeoutMs"],
+        "PIN slot event data": constants["kPinSlotEventData"],
+        "largest PIN": constants["kMaxPin"],
     }
     python = {
         "firmware version": registers.FIRMWARE_VERSION,
@@ -200,6 +202,8 @@ def test_sizes_and_special_values_match_between_firmware_and_python():
         "empty PIN marker": registers.EMPTY_PIN,
         "no-data marker": registers.NO_DATA,
         "keypad timeout (ms)": registers.KEYPAD_TIMEOUT_MS,
+        "PIN slot event data": registers.PIN_SLOT_EVENT_DATA,
+        "largest PIN": registers.MAX_PIN,
     }
     log.info("comparing %s", ", ".join(firmware))
 

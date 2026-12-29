@@ -52,8 +52,8 @@ void printEventData(const door::Event& event) {
   if (event.data == door::kNoData) return;
   if (event.code == EventCode::AccessGranted) {
     std::printf(" user slot %u", static_cast<unsigned>(event.data));
-  } else if (event.code == EventCode::ConfigChanged && event.data >= 0x100) {
-    std::printf(" PIN slot %u", static_cast<unsigned>(event.data - 0x100));
+  } else if (event.code == EventCode::ConfigChanged && event.data >= door::kPinSlotEventData) {
+    std::printf(" PIN slot %u", static_cast<unsigned>(event.data - door::kPinSlotEventData));
   } else if (event.code == EventCode::ConfigChanged && event.data < door::kConfigFieldCount) {
     std::printf(" %s", kConfigNames[event.data]);
   } else {

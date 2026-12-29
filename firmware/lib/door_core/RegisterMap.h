@@ -33,7 +33,7 @@ constexpr uint16_t INPUT_REG_EVENT_REGS_PER_SLOT = 3;
 
 // Holding registers (function code 03 to read, 06/16 to write)
 constexpr uint16_t HOLDING_REG_CONFIG_BASE = 0;     // door::ConfigField 0..3
-constexpr uint16_t HOLDING_REG_PIN_BASE = 10;       // kMaxUsers slots; 0..9999, 0xFFFF = empty
+constexpr uint16_t HOLDING_REG_PIN_BASE = 10;       // kMaxUsers slots; 0..kMaxPin, kEmptyPin = empty
 constexpr uint16_t HOLDING_REG_SIM_KEYPAD = 100;    // simulation hook: write an ASCII key; reads 0
 constexpr uint16_t HOLDING_REG_SIM_DOOR_SENSOR = 101;  // simulation hook: 0 = closed, 1 = open
 

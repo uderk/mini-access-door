@@ -35,7 +35,7 @@ enum class EventCode : uint16_t {
   DoorClosed = 10,
   DoorForcedOpen = 11,  // door opened while the lock was engaged
   DoorHeldOpen = 12,    // door open longer than heldOpenTimeS
-  ConfigChanged = 13,   // data = ConfigField, or 0x100 + PIN slot
+  ConfigChanged = 13,   // data = ConfigField, or kPinSlotEventData + PIN slot
 };
 
 enum class ConfigField : uint8_t {
@@ -51,7 +51,10 @@ constexpr uint16_t kEmptyPin = 0xFFFF;
 constexpr uint8_t kMaxUsers = 8;
 constexpr uint8_t kEventWindow = 8;  // how many recent events are kept
 constexpr uint8_t kPinLength = 4;
+constexpr uint16_t kMaxPin = 9999;  // the largest PIN with kPinLength digits
 constexpr uint32_t kKeypadTimeoutMs = 5000;  // a half-typed PIN is discarded after this long without a digit
+// CONFIG_CHANGED event data: 0..kConfigFieldCount-1 = the config field, kPinSlotEventData + s = PIN slot s.
+constexpr uint16_t kPinSlotEventData = 0x100;
 
 struct Event {
   uint16_t seq;  // 0 = empty slot; otherwise increases by 1 per event
@@ -74,7 +77,7 @@ class DoorController {
 
   // ---- Configuration ------------------------------------------------------
   // Both return false if the value is out of range; nothing changes then.
-  bool setPin(uint8_t slot, uint16_t newPin, uint32_t nowMs);  // 0..9999 or kEmptyPin
+  bool setPin(uint8_t slot, uint16_t newPin, uint32_t nowMs);  // 0..kMaxPin or kEmptyPin
   bool setConfig(ConfigField field, uint16_t value, uint32_t nowMs);
   uint16_t pin(uint8_t slot) const;
   uint16_t config(ConfigField field) const;
@@ -97,6 +100,8 @@ class DoorController {
   void unlockUntil(uint32_t deadlineMs);
   void log(EventCode code, uint16_t data);
   void clearEntry();
+  void appendDigit(char key);
+  uint32_t deadlineAfter(uint32_t startMs, ConfigField field) const;
   static bool reached(uint32_t nowMs, uint32_t deadlineMs);
 
   State state_ = State::Locked;

@@ -78,8 +78,8 @@ class Event:
         if self.code == registers.EventCode.ACCESS_GRANTED:
             return f"user slot {self.data}"
         if self.code == registers.EventCode.CONFIG_CHANGED:
-            if self.data >= 0x100:
-                return f"PIN slot {self.data - 0x100}"
+            if self.data >= registers.PIN_SLOT_EVENT_DATA:
+                return f"PIN slot {self.data - registers.PIN_SLOT_EVENT_DATA}"
             names = list(registers.CONFIG_REGISTERS)
             if self.data < len(names):
                 return names[self.data]
