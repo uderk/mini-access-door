@@ -3,3 +3,4 @@ pytest>=8
 pytest-html>=4      # HTML report: python -m pytest, then open reports/report.html
 hypothesis>=6
 pytest-randomly>=3   # random test order on every run: finds tests that depend on each other
+pytest-xdist>=3      # parallel runs (-n 4 in pytest.ini): every test has its own simulator and port

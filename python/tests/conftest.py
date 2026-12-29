@@ -7,6 +7,9 @@ Target selection (environment variable DOOR_TARGET):
 
 The same tests should run against every target. Where they don't, we have
 found a difference between simulation and reality, which is the point of Stage C.
+
+Parallel runs (-n 4 in pytest.ini) are only for the simulator, where every test
+has its own. Against a device that is already running, tests run one at a time.
 """
 
 from __future__ import annotations
@@ -93,9 +96,22 @@ def _connect(host: str, port: int) -> DoorClient:
     return client
 
 
+def _target() -> str:
+    """The target of this run: "sim" (the default) or "host:port" of a device that is already running.
+
+    The one place that reads DOOR_TARGET, so the fixture, the serial-run switch and the sim_only skip
+    always agree.
+    """
+    return os.environ.get("DOOR_TARGET", "sim")
+
+
+def _external_target() -> bool:
+    return _target() != "sim"
+
+
 def _start_target(log_path: Path):
     """Returns (client, stop_callback)."""
-    target = os.environ.get("DOOR_TARGET", "sim")
+    target = _target()
     if target == "sim":
         sim = Simulator(log_path)
         log.info("started a fresh simulator on port %d", sim.port)
@@ -160,6 +176,31 @@ def reset_shared_door(shared_door):
     return reset
 
 
+# ---- One test at a time against a running device -------------------------------
+# pytest.ini runs 4 tests in parallel (pytest-xdist). That's safe on the simulator,
+# where every test starts its own. A running device is one door: parallel tests
+# would press keys and reset PINs on it at the same time. So with DOOR_TARGET set,
+# the run switches to one worker, whatever -n says. This runs before xdist starts.
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_cmdline_main(config):
+    """One worker against a running device: it is one door.
+
+    Must stay a tryfirst pytest_cmdline_main hook: that is where xdist turns -n into workers. In
+    pytest_configure or later the workers are already planned and this has no effect.
+    test_parallel_runs.py checks it.
+    """
+    if _external_target():
+        config.option.numprocesses = 0
+
+
+def pytest_report_header(config):
+    if _external_target():
+        return f"DOOR_TARGET={_target()}: a running device, so tests run one at a time"
+    return None
+
+
 # ---- Simulator-only tests -----------------------------------------------------
 # @pytest.mark.sim_only: the test needs something only the simulator can do
 # (fault injection, timing tricks). It is skipped when DOOR_TARGET points to
@@ -167,7 +208,7 @@ def reset_shared_door(shared_door):
 
 
 def pytest_collection_modifyitems(config, items):
-    target = os.environ.get("DOOR_TARGET", "sim")
+    target = _target()
     if target == "sim":
         return
     skip = pytest.mark.skip(reason=f"simulator only (DOOR_TARGET={target})")
