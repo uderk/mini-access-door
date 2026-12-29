@@ -7,6 +7,9 @@ Target selection (environment variable DOOR_TARGET):
 
 The same tests should run against every target. Where they don't, we have
 found a difference between simulation and reality, which is the point of Stage C.
+
+Parallel runs (-n 4 in pytest.ini) are only for the simulator, where every test
+has its own. Against a device that is already running, tests run one at a time.
 """
 
 from __future__ import annotations
@@ -158,6 +161,29 @@ def reset_shared_door(shared_door):
         assert shared_door.state() == State.UNLOCKED  # make the assumption visible
 
     return reset
+
+
+# ---- One test at a time against a running device -------------------------------
+# pytest.ini runs 4 tests in parallel (pytest-xdist). That's safe on the simulator,
+# where every test starts its own. A running device is one door: parallel tests
+# would press keys and reset PINs on it at the same time. So with DOOR_TARGET set,
+# the run switches to one worker, whatever -n says. This runs before xdist starts.
+
+
+def _external_target() -> bool:
+    return os.environ.get("DOOR_TARGET", "sim") != "sim"
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_cmdline_main(config):
+    if _external_target():
+        config.option.numprocesses = 0
+
+
+def pytest_report_header(config):
+    if _external_target():
+        return f"DOOR_TARGET={os.environ['DOOR_TARGET']}: a running device, so tests run one at a time"
+    return None
 
 
 # ---- Simulator-only tests -----------------------------------------------------

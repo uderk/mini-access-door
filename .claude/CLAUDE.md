@@ -19,9 +19,12 @@ cd firmware && cppcheck --std=c++11 --enable=warning,style,performance,portabili
 - A running `program.exe` locks the build output: stop it before rebuilding.
 - Run the tests after every change to `firmware/lib/door_core` or `python/`.
 - CI also runs ruff and cppcheck (stage 0); run them before pushing. Silence a false positive only with a comment saying why.
-- Tests run in random order (`pytest-randomly`); the run prints its seed. Replay the same order with
-  `--randomly-seed=<seed>` (or `--randomly-seed=last`); compare with the file order using `-p no:randomly`.
-- Run against another device: `DOOR_TARGET=host:port`. Tests marked `sim_only` are skipped there.
+- Tests run in random order (`pytest-randomly`) and 4 at a time (`pytest-xdist`); the run prints its seed.
+  Which tests run side by side is decided at run time, so to replay an order run serially:
+  `-n 0 --randomly-seed=<seed>` (or `--randomly-seed=last`); compare with the file order using `-p no:randomly`.
+  `-n 0` is also the way to run serially for a debugger.
+- Run against another device: `DOOR_TARGET=host:port`. Tests marked `sim_only` are skipped there, and
+  tests run one at a time (conftest.py switches parallel runs off: it is one door).
 
 ## Rules for this codebase
 
@@ -64,6 +67,8 @@ All of them are must-rules.
    what another test did.
 10. A test passes alone, in any order and in parallel. Random order (`pytest-randomly`) and parallel runs
     (`pytest-xdist`, `-n 4`) stay on in `pytest.ini` and CI; turning them off or pinning a seed is not allowed.
+    Parallel runs are for the simulator; against a running device (`DOOR_TARGET`) tests run one at a time,
+    and `conftest.py` does that by itself.
 11. Tests share things only through fixtures (with the scope they need), never through module variables that
     a fixture or a test sets. Shared objects are read-only; one that tests change needs a reset before each
     use (see `shared_door`). Module-level constants are fine if nothing changes them. Files a test writes go

@@ -54,7 +54,7 @@ Before you have the real hardware, write down where you expect the simulation to
 
 The same Python tests run against every target; only `DOOR_TARGET` changes. How each target gets a fresh device, and how runs get faster, grows in layers:
 
-1. **Now: parallel runs on one machine.** `pytest-xdist` runs 4 tests at a time (`-n 4` in `pytest.ini`). Every test starts its own simulator on its own port, so they don't collide. Measured: the suite went from about 20 s to about 8 s; the floor is the longest test (the 6 s keypad-timeout wait). More workers were slower (start-up cost).
+1. **Now: parallel runs on one machine.** `pytest-xdist` runs 4 tests at a time (`-n 4` in `pytest.ini`). Every test starts its own simulator on its own port, so they don't collide. Against a running device (`DOOR_TARGET`) `conftest.py` switches to one test at a time: it is one door. Measured: the suite went from about 20 s to about 8 s; the floor is the longest test (the 6 s keypad-timeout wait). More workers were slower (start-up cost).
 2. **Stage B (Wokwi): a container per target.** A `sim` image and a `wokwi` image (with `wokwi-cli`), so the setup is the same on any PC and in CI.
 3. **Later: a CI matrix.** Targets × firmware versions (run today's tests against older firmware), and splitting the suite across CI jobs when it grows.
 4. **Stage C (real Mega): no container at first.** Run pytest directly on Windows against the COM port: fewer layers between the tests and the board, and one board means one run at a time anyway. Optional later: a Linux self-hosted CI runner with the board passed into a container (`--device /dev/ttyACM0`). On Windows with Docker Desktop that needs `usbipd-win` (`usbipd bind`, then `usbipd attach --wsl` after each replug).
