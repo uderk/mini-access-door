@@ -112,6 +112,10 @@ struct Client {
 
 // RTU: a frame ends after this much silence. On a serial line the rule is 3.5 characters,
 // about 3.6 ms at 9600 baud; a little more here, because the main loop wakes every few ms.
+// The limit of this rule: a frame that arrives with a pause longer than this in the middle is
+// cut in two, and two requests sent within this time are glued together. Either way the CRC no
+// longer matches and the frame is dropped without a reply. Masters that wait for each reply before
+// sending the next request (like pymodbus) never do that; the Mega adapter has the same limit.
 const uint32_t kRtuSilenceMs = 5;
 const uint8_t kRtuUnitAddress = 1;  // the address this device answers to in RTU mode
 
@@ -212,8 +216,12 @@ int main(int argc, char** argv) {
   door::DoorModbusMap map(controller, /*simHooks=*/true);
   ConsoleState console;
 
-  std::printf("Mini access door simulator listening on %s:%d (%s)\n", host.c_str(), port,
-              rtu ? "Modbus RTU over TCP, unit 1" : "Modbus TCP");
+  if (rtu) {
+    std::printf("Mini access door simulator listening on %s:%d (Modbus RTU over TCP, unit %d)\n", host.c_str(),
+                port, kRtuUnitAddress);
+  } else {
+    std::printf("Mini access door simulator listening on %s:%d (Modbus TCP)\n", host.c_str(), port);
+  }
   if (!quiet) printNewEvents(controller, map, console);
   std::fflush(stdout);
 

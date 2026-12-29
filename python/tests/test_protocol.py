@@ -140,14 +140,14 @@ def test_damaged_rtu_frame_is_ignored(raw_door, framing):
     """Over a serial-style link, a damaged message gets no answer and changes nothing"""
     if framing != "rtu":
         pytest.skip("RTU framing only (DOOR_FRAMING=rtu)")
-    # Holding register 102 (factory reset) = 1 from unit 1. Valid CRC: A8 15 (pymodbus); damaged: A8 14.
-    valid = bytes.fromhex("01 06 00 66 00 01 A8 15")
-    damaged = bytes.fromhex("01 06 00 66 00 01 A8 14")
-    raw_door.set_pin(0, 1234)
-    assert raw_door.get_pin(0) == 1234  # before
+    # PIN slot 0 (holding register 10) = 1234 from unit 1: a normal register, so this works on every
+    # RTU target, not only where the test hooks are on. Valid CRC: 2B 55 (pymodbus); damaged: 2B 54.
+    valid = bytes.fromhex("01 06 00 0A 04 D2 2B 55")
+    damaged = bytes.fromhex("01 06 00 0A 04 D2 2B 54")
+    assert raw_door.get_pin(0) is None  # before
 
     assert _send_raw_frame(raw_door.host, raw_door.port, damaged) == b""  # no answer
-    assert raw_door.get_pin(0) == 1234  # not executed
+    assert raw_door.get_pin(0) is None  # not executed
 
     assert _send_raw_frame(raw_door.host, raw_door.port, valid) == valid  # answered: the echo
-    assert raw_door.get_pin(0) is None  # executed: the reset cleared the PIN
+    assert raw_door.get_pin(0) == 1234  # executed
