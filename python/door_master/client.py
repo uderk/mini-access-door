@@ -130,7 +130,7 @@ class _SerialClient(ModbusSerialClient):
                 parity=self.comm_params.parity,
             )
             self.socket.inter_byte_timeout = self.inter_byte_timeout
-        except (serial.SerialException, OSError) as error:
+        except Exception as error:  # noqa: BLE001  like pymodbus: pyserial raises undocumented exceptions
             log.error("cannot open %s: %s", self.comm_params.host, error)
             self.close()
         return self.socket is not None

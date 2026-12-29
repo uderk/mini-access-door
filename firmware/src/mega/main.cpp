@@ -4,10 +4,12 @@
 // clock. Keypad, LEDs and servo come later.
 //
 // Framing: Modbus RTU has no length field. A frame ends when the line has been silent for 3.5
-// characters (about 3.6 ms at 9600 baud). Its limit, the same as in the simulator: a frame with a
-// longer pause inside is cut in two, and two requests sent within that time are glued together;
-// either way the CRC fails and the frame is dropped without a reply. Masters that wait for each
-// reply before the next request (like pymodbus) never do that.
+// characters (about 3.6 ms at 9600 baud): 4 ms on the real board, 20 ms in the Wokwi build
+// (DOOR_RTU_SILENCE_MS; over Wokwi's RFC2217 link the bytes of one request arrive with pauses, see
+// learning-notes.md, design question 7). The PC simulator uses 5 ms. The limit of the rule, as in the
+// simulator: a frame with a longer pause inside is cut in two, and two requests sent within that time
+// are glued together; either way the CRC fails and the frame is dropped without a reply. Masters that
+// wait for each reply before the next request (like pymodbus) never send two at once.
 #include <Arduino.h>
 
 #include "DoorController.h"

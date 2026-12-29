@@ -2,6 +2,7 @@
 
 import pytest
 import serial
+from pymodbus.client import ModbusSerialClient
 
 from door_master import DoorClient
 
@@ -52,3 +53,24 @@ def test_wokwi_serial_port_opens_without_write_timeout(monkeypatch):
     assert opened["url"] == "rfc2217://localhost:4000"
     assert "write_timeout" not in opened  # pyserial's rfc2217 driver raises NotImplementedError for it
     assert opened["baudrate"] == 9600
+
+
+def test_real_serial_port_is_opened_by_pymodbus_itself(monkeypatch):
+    """A real serial port like COM3 is opened the normal pymodbus way"""
+    calls = []
+    monkeypatch.setattr(ModbusSerialClient, "connect", lambda self: calls.append(self.comm_params.host) or True)
+    monkeypatch.setattr(serial, "serial_for_url", lambda *args, **kwargs: pytest.fail("our own opening code ran"))
+
+    assert DoorClient(serial_url="COM3").connect()
+    assert calls == ["COM3"]
+
+
+def test_wokwi_serial_port_that_cannot_be_opened_reports_failure(monkeypatch):
+    """When Wokwi's serial port can't be opened, connecting says so instead of crashing"""
+
+    def refuse(url, **options):
+        raise serial.SerialException("could not open port")
+
+    monkeypatch.setattr(serial, "serial_for_url", refuse)
+
+    assert not DoorClient(serial_url="rfc2217://localhost:4000").connect()

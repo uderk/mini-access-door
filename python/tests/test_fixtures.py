@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import pytest
 from fresh_device import reset_running_device
+from targets import is_serial_target
 
 from door_master import DoorError, registers
 
@@ -49,3 +50,29 @@ def test_other_device_errors_are_not_hidden():
 
     with pytest.raises(DoorError):
         reset_running_device(client)
+
+
+@pytest.mark.parametrize(
+    "target, serial",
+    [
+        ("rfc2217://localhost:4000", True),
+        ("COM3", True),
+        ("com12", True),
+        ("/dev/ttyACM0", True),
+        ("127.0.0.1:5020", False),
+        ("compute01:502", False),
+        ("COM3.example.org:502", False),
+    ],
+    ids=[
+        "Wokwi serial URL",
+        "Windows port",
+        "Windows port in lower case",
+        "Linux serial device",
+        "host and port",
+        "host name starting with com",
+        "host name starting with COM3",
+    ],
+)
+def test_serial_targets_are_told_apart_from_host_and_port(target, serial):
+    """A serial port is recognised as one, and a host name that only starts with "com" is not"""
+    assert is_serial_target(target) is serial
