@@ -37,6 +37,8 @@ HOLDING_REG_LOCKOUT_TIME_S = 2
 HOLDING_REG_HELD_OPEN_TIME_S = 3
 HOLDING_REG_PIN_BASE = 10
 MAX_USERS = 8
+# A half-typed PIN is discarded after this long without a digit (kKeypadTimeoutMs in the firmware).
+KEYPAD_TIMEOUT_MS = 5000
 HOLDING_REG_SIM_KEYPAD = 100
 HOLDING_REG_SIM_DOOR_SENSOR = 101
 
