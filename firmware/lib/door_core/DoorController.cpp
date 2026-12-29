@@ -35,6 +35,10 @@ uint32_t DoorController::deadlineAfter(uint32_t startMs, ConfigField field) cons
   return startMs + seconds(config(field));
 }
 
+// Replaces every member with a freshly constructed controller's. Complete because the controller
+// holds all its state by value (no pointers, nothing outside the object); keep it that way.
+void DoorController::reset(uint32_t nowMs) { *this = DoorController(nowMs); }
+
 // Wrap-safe "has the deadline passed?". A uint32 millisecond counter wraps
 // after ~49.7 days; comparing the signed difference keeps working across that.
 bool DoorController::reached(uint32_t nowMs, uint32_t deadlineMs) {

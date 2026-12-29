@@ -82,6 +82,10 @@ ExceptionCode DoorModbusMap::readHolding(uint16_t address, uint16_t& out) {
     out = controller_.doorOpen() ? 1 : 0;
     return ExceptionCode::None;
   }
+  if (simHooks_ && address == HOLDING_REG_SIM_FACTORY_RESET) {
+    out = 0;
+    return ExceptionCode::None;
+  }
   return ExceptionCode::IllegalDataAddress;
 }
 
@@ -104,6 +108,13 @@ ExceptionCode DoorModbusMap::writeHolding(uint16_t address, uint16_t value) {
   if (simHooks_ && address == HOLDING_REG_SIM_DOOR_SENSOR) {
     if (value > 1) return ExceptionCode::IllegalDataValue;
     controller_.setDoorOpen(value == 1, nowMs_);
+    return ExceptionCode::None;
+  }
+  if (simHooks_ && address == HOLDING_REG_SIM_FACTORY_RESET) {
+    if (value != 1) return ExceptionCode::IllegalDataValue;
+    // The tests' "fresh device" on a target that keeps running between tests (Wokwi).
+    controller_.reset(nowMs_);
+    ++factoryResets_;
     return ExceptionCode::None;
   }
   return ExceptionCode::IllegalDataAddress;

@@ -14,6 +14,10 @@ class DoorModbusMap : public modbus::DataModel {
   DoorModbusMap(DoorController& controller, bool simHooks)
       : controller_(controller), simHooks_(simHooks) {}
 
+  // How many factory resets (test hook) have happened. The simulator console compares it with the
+  // last value it saw, so it notices every reset, however many requests were served in between.
+  uint16_t factoryResets() const { return factoryResets_; }
+
   // The transport sets the current time before each request.
   void setNow(uint32_t nowMs) { nowMs_ = nowMs; }
 
@@ -28,6 +32,7 @@ class DoorModbusMap : public modbus::DataModel {
   DoorController& controller_;
   bool simHooks_;
   uint32_t nowMs_ = 0;
+  uint16_t factoryResets_ = 0;
 };
 
 }  // namespace door

@@ -3,7 +3,9 @@
 Target selection (environment variable DOOR_TARGET):
     unset / "sim"   start the C++ simulator (default, Stage A)
     "host:port"     use a device that is already running (Wokwi in Stage B,
-                    a TCP gateway to the real Mega in Stage C)
+                    a TCP gateway to the real Mega in Stage C). Before each
+                    test it is put back into its factory state through the
+                    factory-reset test hook, so every test still starts fresh.
 
 The same tests should run against every target. Where they don't, we have
 found a difference between simulation and reality, which is the point of Stage C.
@@ -24,6 +26,7 @@ import time
 from pathlib import Path
 
 import pytest
+from fresh_device import reset_running_device
 
 from door_master import DoorClient, State
 
@@ -119,7 +122,9 @@ def _start_target(log_path: Path):
         return client, sim.stop
     host, port = target.rsplit(":", 1)
     log.info("using the device at %s:%s", host, port)
-    return _connect(host, int(port)), lambda: None
+    client = _connect(host, int(port))
+    reset_running_device(client)  # a fresh device for this test, like a new simulator
+    return client, lambda: None
 
 
 @pytest.fixture

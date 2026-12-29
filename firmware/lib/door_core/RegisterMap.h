@@ -36,6 +36,7 @@ constexpr uint16_t HOLDING_REG_CONFIG_BASE = 0;     // door::ConfigField 0..3
 constexpr uint16_t HOLDING_REG_PIN_BASE = 10;       // kMaxUsers slots; 0..kMaxPin, kEmptyPin = empty
 constexpr uint16_t HOLDING_REG_SIM_KEYPAD = 100;    // simulation hook: write an ASCII key; reads 0
 constexpr uint16_t HOLDING_REG_SIM_DOOR_SENSOR = 101;  // simulation hook: 0 = closed, 1 = open
+constexpr uint16_t HOLDING_REG_SIM_FACTORY_RESET = 102;  // simulation hook: write 1 = factory state; reads 0
 
 }  // namespace reg
 }  // namespace door

@@ -353,6 +353,7 @@ ours:    (int32_t)(200 - 4 294 967 000) = +496 &gt;= 0   → true</code></pre>
       <tr><td class="mono">Holding registers 10–17</td><td>PIN slot 0–7</td><td>0–9999; write <span class="mono">0xFFFF</span> to clear</td></tr>
       <tr><td class="mono">Holding register 100</td><td>SIM_KEYPAD</td><td>simulator only: write an ASCII key; reads 0</td></tr>
       <tr><td class="mono">Holding register 101</td><td>SIM_DOOR_SENSOR</td><td>simulator only: 0 closed, 1 open</td></tr>
+      <tr><td class="mono">Holding register 102</td><td>SIM_FACTORY_RESET</td><td>simulator only: write 1 = back to the factory state (uptime keeps counting); reads 0</td></tr>
     </tbody>
   </table></div>
 </section>
@@ -369,7 +370,7 @@ ours:    (int32_t)(200 - 4 294 967 000) = +496 &gt;= 0   → true</code></pre>
     <div class="risk"><span class="chip">timing</span><h4>Order inside one call</h4><p><code>tick()</code> runs before every input, so a timer can fire inside the same call, for example <code>LockoutEnded</code> just before <code>DoorOpened</code>.</p><p class="try"><b>Try</b>send an input exactly at a deadline and assert the full event order.</p></div>
     <div class="risk"><span class="chip warn">protocol</span><h4>Partial function code 16 write</h4><p>Writing several holding registers stops at the first invalid one, but the earlier ones stay written.</p><p class="try"><b>Try</b>function code 16 with one invalid value in the middle, then read everything back.</p></div>
     <div class="risk"><span class="chip warn">design</span><h4>Remote unlock beats lockout</h4><p>An operator unlock ends a lockout and resets the failure count. Intended here, but not every product would allow it.</p><p class="try"><b>Try</b>confirm the requirement first, then test both the override and the reset.</p></div>
-    <div class="risk"><span class="chip bad">security</span><h4>Open interface</h4><p>PINs are readable through function code 03, any client can unlock, and the sim hooks must be disabled on hardware.</p><p class="try"><b>Try</b>against the real board, holding registers 100/101 must answer exception 02.</p></div>
+    <div class="risk"><span class="chip bad">security</span><h4>Open interface</h4><p>PINs are readable through function code 03, any client can unlock, and the sim hooks must be disabled on hardware.</p><p class="try"><b>Try</b>against the real board, holding registers 100–102 must answer exception 02.</p></div>
     <div class="risk"><span class="chip">sim to real</span><h4>Physical inputs</h4><p>Real switches and keypads bounce, producing several open/close or key events per press. <code>door_core</code> does no debouncing; the Stage C adapter must.</p><p class="try"><b>Try</b>count <code>DoorOpened</code> events for one physical opening.</p></div>
     <div class="risk"><span class="chip">sim to real</span><h4>RTU timing</h4><p>USB-serial batching and the 3.5-character rule can cause timeouts or merged frames that TCP never shows.</p><p class="try"><b>Try</b>the full suite against Stage C and compare failures with Stage A.</p></div>
     <div class="risk"><span class="chip ok">exercise</span><h4>A1: a planted gap</h4><p>The keypad handling has one deliberate weakness, described in <code>docs/learning-notes.md</code>.</p><p class="try"><b>Try</b>find it with a failing Python test before reading the C++.</p></div>

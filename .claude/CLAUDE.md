@@ -30,7 +30,7 @@ cd firmware && cppcheck --std=c++11 --enable=warning,style,performance,portabili
 
 - `firmware/lib/door_core` must stay portable to the Arduino Mega (AVR): C++11, no STL, no exceptions, no heap allocation, no hardware or OS calls. Time comes in as `nowMs` parameters.
 - Hardware, sockets, clocks and console output belong in thin adapters (`src/sim/`, later `src/mega/`), never in `door_core`.
-- Registers 100–101 are simulation hooks; they must stay disabled on real hardware (`simHooks = false`).
+- Registers 100–102 are simulation hooks; they must stay disabled on real hardware (`simHooks = false`).
 
 ## Review rules
 
