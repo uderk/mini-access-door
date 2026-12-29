@@ -140,6 +140,50 @@ void test_remote_unlock_coil() {
   TEST_ASSERT_STATE(State::Unlocked, gController->state());
 }
 
+void test_factory_reset_hook_restores_power_on_state() {
+  // A used device: a PIN, a changed setting, a lockout, a half-typed entry, several events.
+  gController->setPin(0, 1234, now);
+  gController->setConfig(ConfigField::UnlockTimeS, 2, now);
+  for (const char* key = "1111#1111#1111#12"; *key; ++key) gController->keypad(*key, now);
+  TEST_ASSERT_STATE(State::LockedOut, gController->state());  // before
+
+  const uint8_t reset[] = {0x06, 0x00, 0x66, 0x00, 0x01};  // holding register 102 = 1
+  TEST_ASSERT_EQUAL(5, call(reset, sizeof(reset)));
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(reset, gResponse, 5);  // echo
+
+  TEST_ASSERT_STATE(State::Locked, gController->state());
+  TEST_ASSERT_EQUAL_UINT16(kEmptyPin, gController->pin(0));
+  TEST_ASSERT_EQUAL_UINT16(5, gController->config(ConfigField::UnlockTimeS));  // default
+  TEST_ASSERT_EQUAL_UINT16(0, gController->failedAttempts());
+  TEST_ASSERT_EQUAL_UINT16(1, gController->eventSeq());  // a fresh event log: only POWER_UP
+  TEST_ASSERT_EVENT(EventCode::PowerUp, gController->eventSlot(1).code);
+
+  // The half-typed "12" is gone too: a new PIN works straight away.
+  gController->setPin(0, 1234, now);
+  for (const char* key = "1234#"; *key; ++key) gController->keypad(*key, now);
+  TEST_ASSERT_STATE(State::Unlocked, gController->state());
+}
+
+void test_factory_reset_hook_accepts_only_1() {
+  gController->setPin(0, 1234, now);
+  const uint8_t zero[] = {0x06, 0x00, 0x66, 0x00, 0x00};
+  const uint8_t two[] = {0x06, 0x00, 0x66, 0x00, 0x02};
+  TEST_ASSERT_EQUAL(2, call(zero, sizeof(zero)));
+  TEST_ASSERT_EQUAL_HEX8(0x03, gResponse[1]);  // illegal data value
+  TEST_ASSERT_EQUAL(2, call(two, sizeof(two)));
+  TEST_ASSERT_EQUAL_HEX8(0x03, gResponse[1]);
+  TEST_ASSERT_EQUAL_UINT16(1234, gController->pin(0));  // nothing was reset
+}
+
+void test_factory_reset_hook_hidden_on_real_hardware() {
+  gController->setPin(0, 1234, now);
+  DoorModbusMap hardwareMap(*gController, /*simHooks=*/false);
+  const uint8_t reset[] = {0x06, 0x00, 0x66, 0x00, 0x01};
+  TEST_ASSERT_EQUAL(2, modbus::processPdu(hardwareMap, reset, sizeof(reset), gResponse));
+  TEST_ASSERT_EQUAL_HEX8(0x02, gResponse[1]);  // illegal data address: nobody can wipe a real door
+  TEST_ASSERT_EQUAL_UINT16(1234, gController->pin(0));
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -159,6 +203,9 @@ int main(int argc, char** argv) {
   RUN_SELECTED(test_sim_hooks_hidden_on_real_hardware);
   RUN_SELECTED(test_coil_value_must_be_ff00_or_0000);
   RUN_SELECTED(test_remote_unlock_coil);
+  RUN_SELECTED(test_factory_reset_hook_restores_power_on_state);
+  RUN_SELECTED(test_factory_reset_hook_accepts_only_1);
+  RUN_SELECTED(test_factory_reset_hook_hidden_on_real_hardware);
   reportIfSelectedTestMissing();
   return UNITY_END();
 }

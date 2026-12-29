@@ -2,7 +2,7 @@
 
 import pytest
 
-from door_master import DoorError, registers
+from door_master import DoorError, EventCode, registers
 
 
 def test_firmware_version(raw_door):
@@ -103,3 +103,21 @@ def test_write_multiple_registers(raw_door):
     raw_door.write_registers(registers.HOLDING_REG_PIN_BASE, [1111, 2222, 3333])
 
     assert [raw_door.get_pin(slot) for slot in range(3)] == [1111, 2222, 3333]
+
+
+def test_factory_reset_brings_back_a_new_device(raw_door):
+    """A factory reset brings back the settings, PINs and event log of a new device"""
+    factory_settings = raw_door.get_config()
+    raw_door.set_pin(0, 1234)
+    raw_door.set_config("unlock_time_s", 9)
+    before = raw_door.status()
+    assert raw_door.get_pin(0) == 1234  # before: a used device
+    assert raw_door.get_config()["unlock_time_s"] == 9
+    assert before.event_seq > 1
+
+    raw_door.factory_reset()
+
+    assert raw_door.get_pin(0) is None
+    assert raw_door.get_config() == factory_settings
+    assert raw_door.status().event_seq == 1  # a fresh event log: only the power-up
+    assert raw_door.latest_event().code == EventCode.POWER_UP

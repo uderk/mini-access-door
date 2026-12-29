@@ -64,7 +64,8 @@ Values out of range return exception **03 (illegal data value)**.
 | 10–17 | PIN slot 0–7 | 0–9999, 0xFFFF = empty | empty |
 | 100 | SIM_KEYPAD | write an ASCII key: `0`–`9`, `*`, `#`. Reads 0. | simulator only |
 | 101 | SIM_DOOR_SENSOR | 0 closed, 1 open | simulator only |
+| 102 | SIM_FACTORY_RESET | write 1: back to the power-on state. Reads 0. | simulator only |
 
 PINs are always typed as 4 digits: PIN 42 is entered as `0042#`.
 
-Registers 100–101 are **simulation hooks**: they replace the physical keypad and door sensor. On real hardware (`simHooks = false`) they return exception 02.
+Registers 100–102 are **simulation hooks**: 100–101 replace the physical keypad and door sensor, and 102 puts the device back into its power-on state (no PINs, default settings, a fresh event log), so tests get a fresh device on a target that keeps running between tests (Wokwi). On real hardware (`simHooks = false`) they return exception 02.
