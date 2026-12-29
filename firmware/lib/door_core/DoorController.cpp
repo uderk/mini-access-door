@@ -173,4 +173,33 @@ void DoorController::clearEntry() {
   entryDigits_ = 0;
 }
 
+const char* stateName(State state) {
+  switch (state) {
+    case State::Locked: return "LOCKED";
+    case State::Unlocked: return "UNLOCKED";
+    case State::LockedOut: return "LOCKED_OUT";
+  }
+  return "UNKNOWN";
+}
+
+const char* eventName(EventCode code) {
+  switch (code) {
+    case EventCode::None: return "NONE";
+    case EventCode::PowerUp: return "POWER_UP";
+    case EventCode::AccessGranted: return "ACCESS_GRANTED";
+    case EventCode::AccessDenied: return "ACCESS_DENIED";
+    case EventCode::LockoutStarted: return "LOCKOUT_STARTED";
+    case EventCode::LockoutEnded: return "LOCKOUT_ENDED";
+    case EventCode::DeniedLockedOut: return "DENIED_LOCKED_OUT";
+    case EventCode::RemoteUnlock: return "REMOTE_UNLOCK";
+    case EventCode::Relocked: return "RELOCKED";
+    case EventCode::DoorOpened: return "DOOR_OPENED";
+    case EventCode::DoorClosed: return "DOOR_CLOSED";
+    case EventCode::DoorForcedOpen: return "DOOR_FORCED_OPEN";
+    case EventCode::DoorHeldOpen: return "DOOR_HELD_OPEN";
+    case EventCode::ConfigChanged: return "CONFIG_CHANGED";
+  }
+  return "UNKNOWN";
+}
+
 }  // namespace door

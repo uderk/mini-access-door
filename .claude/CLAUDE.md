@@ -50,7 +50,8 @@ All of them are must-rules.
    `test_protocol.py`.
 6. Codes are shown and asserted as names (`State`, `EventCode`), never as bare numbers like `data=259`.
 7. No fixed `time.sleep()` in tests to wait for the device: use `door.wait_for(..., what="...")`. The only
-   exception is a check that something does *not* happen within a time; it needs a comment saying why.
+   exceptions are a check that something does *not* happen within a time, and waiting out a device timer
+   that has no visible effect; both need a comment saying why.
 8. Tests stay target-independent: they reach the device only through DoorClient helpers and the fixtures.
    Setting normal registers (config, PINs) through helpers is fine on every target. Simulation inputs
    (registers 100 and up) each get a DoorClient helper; tests never write them directly. A test that only
@@ -109,6 +110,6 @@ All of them are must-rules.
 - The exercises in `docs/learning-notes.md` are mine to solve. Don't fix the bugs they describe (e.g. A1, missing keypad entry timeout) unless I ask; give hints if I ask for help.
 - Ask before larger design changes. Commit only when I ask.
 - For a bug fix, push the test first and let CI go red, then push the fix: the PR's check history shows the test catches the bug.
-- Never push to `main`. Create branches and push them to the remote yourself.
+- Never push to `main`. Ask before creating a branch; once agreed, commit and push to it yourself.
 - I open the pull requests. Create a PR only when I explicitly ask for it; otherwise push the branch and give me the link to open one.
 

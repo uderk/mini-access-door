@@ -1,6 +1,9 @@
 // Unit tests for the Modbus PDU layer and the register map, without any network.
 #include <unity.h>
 
+#include "../assert_names.h"
+#include "../run_selected.h"
+
 #include "DoorController.h"
 #include "DoorModbusMap.h"
 #include "ModbusPdu.h"
@@ -9,6 +12,10 @@
 using namespace door;
 
 namespace {
+
+// No time passes in these tests: the controller starts at this time, and the map's own clock
+// (DoorModbusMap::setNow) stays at its default of 0, so every request happens at the same moment.
+const uint32_t now = 0;
 
 DoorController* gController = nullptr;
 DoorModbusMap* gMap = nullptr;
@@ -19,7 +26,7 @@ size_t call(const uint8_t* request, size_t length) { return modbus::processPdu(*
 }  // namespace
 
 void setUp() {
-  gController = new DoorController(0);
+  gController = new DoorController(now);
   gMap = new DoorModbusMap(*gController, /*simHooks=*/true);
 }
 
@@ -98,7 +105,7 @@ void test_write_multiple_is_not_atomic() {
 }
 
 void test_keypad_hook_unlocks() {
-  gController->setPin(0, 1234, 0);
+  gController->setPin(0, 1234, now);
   const char* keys = "1234#";
   for (const char* key = keys; *key; ++key) {
     const uint8_t request[] = {0x06, 0x00, 0x64, 0x00, static_cast<uint8_t>(*key)};  // holding register 100
@@ -126,24 +133,26 @@ void test_coil_value_must_be_ff00_or_0000() {
 void test_remote_unlock_coil() {
   const uint8_t request[] = {0x05, 0x00, 0x00, 0xFF, 0x00};
   TEST_ASSERT_EQUAL(5, call(request, sizeof(request)));
-  TEST_ASSERT_EQUAL(State::Unlocked, gController->state());
+  TEST_ASSERT_STATE(State::Unlocked, gController->state());
 }
 
-int main() {
+int main(int argc, char** argv) {
+  selectTestFromArgs(argc, argv);
   UNITY_BEGIN();
-  RUN_TEST(test_read_firmware_version);
-  RUN_TEST(test_unknown_function_code);
-  RUN_TEST(test_unmapped_address);
-  RUN_TEST(test_read_spanning_a_gap_fails);
-  RUN_TEST(test_quantity_zero_is_illegal_value);
-  RUN_TEST(test_truncated_request_is_illegal_value);
-  RUN_TEST(test_write_pin_and_read_back);
-  RUN_TEST(test_out_of_range_config_is_rejected);
-  RUN_TEST(test_write_multiple_registers);
-  RUN_TEST(test_write_multiple_is_not_atomic);
-  RUN_TEST(test_keypad_hook_unlocks);
-  RUN_TEST(test_sim_hooks_hidden_on_real_hardware);
-  RUN_TEST(test_coil_value_must_be_ff00_or_0000);
-  RUN_TEST(test_remote_unlock_coil);
+  RUN_SELECTED(test_read_firmware_version);
+  RUN_SELECTED(test_unknown_function_code);
+  RUN_SELECTED(test_unmapped_address);
+  RUN_SELECTED(test_read_spanning_a_gap_fails);
+  RUN_SELECTED(test_quantity_zero_is_illegal_value);
+  RUN_SELECTED(test_truncated_request_is_illegal_value);
+  RUN_SELECTED(test_write_pin_and_read_back);
+  RUN_SELECTED(test_out_of_range_config_is_rejected);
+  RUN_SELECTED(test_write_multiple_registers);
+  RUN_SELECTED(test_write_multiple_is_not_atomic);
+  RUN_SELECTED(test_keypad_hook_unlocks);
+  RUN_SELECTED(test_sim_hooks_hidden_on_real_hardware);
+  RUN_SELECTED(test_coil_value_must_be_ff00_or_0000);
+  RUN_SELECTED(test_remote_unlock_coil);
+  reportIfSelectedTestMissing();
   return UNITY_END();
 }

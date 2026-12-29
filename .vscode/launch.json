@@ -12,6 +12,26 @@
       "miDebuggerPath": "gdb.exe",
       "externalConsole": false,
       "stopAtEntry": false
+    },
+    {
+      "name": "Debug one C++ test",
+      "type": "cppdbg",
+      "request": "launch",
+      "preLaunchTask": "build test for debugging",
+      "program": "${workspaceFolder}/firmware/.pio/build/native/program.exe",
+      "args": ["${input:testName}"],
+      "cwd": "${workspaceFolder}/firmware",
+      "MIMode": "gdb",
+      "miDebuggerPath": "gdb.exe",
+      "externalConsole": false,
+      "stopAtEntry": false
+    }
+  ],
+  "inputs": [
+    {
+      "id": "testName",
+      "type": "promptString",
+      "description": "Test function to run (e.g. test_star_clears_entry); see firmware/test/run_selected.h"
     }
   ]
 }

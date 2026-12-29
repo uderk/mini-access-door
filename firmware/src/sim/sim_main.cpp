@@ -44,26 +44,6 @@ uint32_t nowMs() {
                                    .count());
 }
 
-const char* eventName(door::EventCode code) {
-  using door::EventCode;
-  switch (code) {
-    case EventCode::PowerUp: return "POWER_UP";
-    case EventCode::AccessGranted: return "ACCESS_GRANTED";
-    case EventCode::AccessDenied: return "ACCESS_DENIED";
-    case EventCode::LockoutStarted: return "LOCKOUT_STARTED";
-    case EventCode::LockoutEnded: return "LOCKOUT_ENDED";
-    case EventCode::DeniedLockedOut: return "DENIED_LOCKED_OUT";
-    case EventCode::RemoteUnlock: return "REMOTE_UNLOCK";
-    case EventCode::Relocked: return "RELOCKED";
-    case EventCode::DoorOpened: return "DOOR_OPENED";
-    case EventCode::DoorClosed: return "DOOR_CLOSED";
-    case EventCode::DoorForcedOpen: return "DOOR_FORCED_OPEN";
-    case EventCode::DoorHeldOpen: return "DOOR_HELD_OPEN";
-    case EventCode::ConfigChanged: return "CONFIG_CHANGED";
-    default: return "UNKNOWN";
-  }
-}
-
 // Prints what an event's data field means, in words.
 void printEventData(const door::Event& event) {
   using door::EventCode;
@@ -94,7 +74,7 @@ void printNewEvents(const door::DoorController& door, uint16_t& lastPrinted) {
       std::printf("  ... events up to #%u lost from the window\n", static_cast<unsigned>(next));
     } else {
       std::printf("[%9.3f s] #%-5u %-18s", nowMs() / 1000.0, static_cast<unsigned>(event.seq),
-                  eventName(event.code));
+                  door::eventName(event.code));
       printEventData(event);
       std::printf("\n");
     }
