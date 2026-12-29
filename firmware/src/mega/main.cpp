@@ -22,7 +22,10 @@ namespace {
 
 const unsigned long kBaudRate = 9600;
 const uint8_t kUnitAddress = 1;
-const uint32_t kSilenceMs = 4;  // 3.5 characters at 9600 baud, rounded up to whole milliseconds
+#ifndef DOOR_RTU_SILENCE_MS
+#define DOOR_RTU_SILENCE_MS 4  // 3.5 characters at 9600 baud, rounded up to whole milliseconds
+#endif
+const uint32_t kSilenceMs = DOOR_RTU_SILENCE_MS;
 
 door::DoorController controller(0);
 door::DoorModbusMap map(controller, DOOR_SIM_HOOKS != 0);

@@ -167,8 +167,8 @@ def raw_door(request, tmp_path):
 
 @pytest.fixture
 def framing() -> str:
-    """The Modbus framing of this run, "tcp" or "rtu" (DOOR_FRAMING)."""
-    return _framing()
+    """The Modbus framing of this run, "tcp" or "rtu": DOOR_FRAMING, and always "rtu" on a serial port."""
+    return "rtu" if _is_serial(_target()) else _framing()
 
 
 @pytest.fixture
@@ -234,7 +234,8 @@ def pytest_cmdline_main(config):
 
 
 def pytest_report_header(config):
-    lines = [f"DOOR_FRAMING={_framing()}"]
+    serial = _is_serial(_target())
+    lines = ["Modbus RTU over a serial port" if serial else f"DOOR_FRAMING={_framing()}"]
     if _external_target():
         lines.append(f"DOOR_TARGET={_target()}: a running device, so tests run one at a time")
     return lines
