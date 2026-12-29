@@ -5,6 +5,7 @@ import serial
 from pymodbus.client import ModbusSerialClient
 
 from door_master import DoorClient
+from door_master.client import SERIAL_BAUD_RATE
 
 
 def test_client_remembers_where_the_device_is_and_how_it_talks():
@@ -52,7 +53,7 @@ def test_wokwi_serial_port_opens_without_write_timeout(monkeypatch):
     assert client.connect()
     assert opened["url"] == "rfc2217://localhost:4000"
     assert "write_timeout" not in opened  # pyserial's rfc2217 driver raises NotImplementedError for it
-    assert opened["baudrate"] == 9600
+    assert opened["baudrate"] == SERIAL_BAUD_RATE  # test_register_map_sync.py checks it against the firmware
 
 
 def test_real_serial_port_is_opened_by_pymodbus_itself(monkeypatch):

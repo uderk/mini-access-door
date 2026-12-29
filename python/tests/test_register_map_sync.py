@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from door_master import registers
+from door_master.client import SERIAL_BAUD_RATE
 
 log = logging.getLogger("door")
 
@@ -24,6 +25,7 @@ DOOR_CORE = Path(__file__).resolve().parents[2] / "firmware" / "lib" / "door_cor
 REGISTER_MAP_H = DOOR_CORE / "RegisterMap.h"
 DOOR_CONTROLLER_H = DOOR_CORE / "DoorController.h"
 DOOR_CONTROLLER_CPP = DOOR_CORE / "DoorController.cpp"
+MEGA_MAIN_CPP = DOOR_CORE.parents[1] / "src" / "mega" / "main.cpp"
 
 REGISTER_PREFIXES = ("DISCRETE_INPUT_", "COIL_", "INPUT_REG_", "HOLDING_REG_")
 
@@ -231,3 +233,13 @@ def test_names_match_between_firmware_and_python(function: str, enum_name: str, 
 
     assert not differences, "names out of sync:\n  " + "\n  ".join(differences)
     log.info("all %d names match", len(firmware))
+
+
+def test_serial_speed_matches_between_firmware_and_python():
+    """The Python client and the Mega firmware use the same serial speed"""
+    match = re.search(r"const unsigned long kBaudRate = (\d+);", MEGA_MAIN_CPP.read_text())
+    assert match, f"kBaudRate not found in {MEGA_MAIN_CPP.name}"
+    firmware = int(match[1])
+    log.info("firmware %d baud, Python %d baud", firmware, SERIAL_BAUD_RATE)
+
+    assert firmware == SERIAL_BAUD_RATE, f"serial speed out of sync: firmware {firmware}, Python {SERIAL_BAUD_RATE}"
