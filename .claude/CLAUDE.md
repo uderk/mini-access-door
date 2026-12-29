@@ -50,7 +50,8 @@ All of them are must-rules.
    `test_protocol.py`.
 6. Codes are shown and asserted as names (`State`, `EventCode`), never as bare numbers like `data=259`.
 7. No fixed `time.sleep()` in tests to wait for the device: use `door.wait_for(..., what="...")`. The only
-   exception is a check that something does *not* happen within a time; it needs a comment saying why.
+   exceptions are a check that something does *not* happen within a time, and waiting out a device timer
+   that has no visible effect; both need a comment saying why.
 8. Tests stay target-independent: they reach the device only through DoorClient helpers and the fixtures.
    Setting normal registers (config, PINs) through helpers is fine on every target. Simulation inputs
    (registers 100 and up) each get a DoorClient helper; tests never write them directly. A test that only
