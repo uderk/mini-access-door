@@ -22,10 +22,6 @@ void type(DoorController& door, const char* keys, uint32_t now) {
 
 Event latest(const DoorController& door) { return door.eventSlot(door.eventSeq() % kEventWindow); }
 
-// Exercise A1: how long a half-typed PIN is kept after the last key press. Your fix should define
-// this in DoorController.h (door::kKeypadTimeoutMs) and the line below should then be removed.
-const uint32_t kKeypadTimeoutMs = 5000;
-
 }  // namespace
 
 void setUp() {}

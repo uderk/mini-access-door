@@ -37,6 +37,9 @@ bool DoorController::reached(uint32_t nowMs, uint32_t deadlineMs) {
 }
 
 void DoorController::tick(uint32_t nowMs) {
+  if (state_ == State::Locked && reached(nowMs, keyEnteredAtMs_ + kKeypadTimeoutMs)) {
+    clearEntry();
+  }
   if (state_ == State::Unlocked && reached(nowMs, unlockDeadlineMs_)) {
     state_ = State::Locked;
     log(EventCode::Relocked, kNoData);
@@ -58,6 +61,7 @@ bool DoorController::keypad(char key, uint32_t nowMs) {
   tick(nowMs);
 
   if (key >= '0' && key <= '9') {
+    keyEnteredAtMs_ = nowMs;  // the timeout counts from the last digit
     if (entryDigits_ < 255) ++entryDigits_;
     if (entryDigits_ <= kPinLength) {
       entryValue_ = static_cast<uint16_t>(entryValue_ * 10 + (key - '0'));
