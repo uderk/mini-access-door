@@ -37,7 +37,8 @@ bool DoorController::reached(uint32_t nowMs, uint32_t deadlineMs) {
 }
 
 void DoorController::tick(uint32_t nowMs) {
-  if (state_ == State::Locked && reached(nowMs, keyEnteredAtMs_ + kKeypadTimeoutMs)) {
+  // In every state: PINs are checked while Unlocked too, and clearing an empty entry is harmless.
+  if (reached(nowMs, keyEnteredAtMs_ + kKeypadTimeoutMs)) {
     clearEntry();
   }
   if (state_ == State::Unlocked && reached(nowMs, unlockDeadlineMs_)) {

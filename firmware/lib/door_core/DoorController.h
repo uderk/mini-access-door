@@ -51,7 +51,7 @@ constexpr uint16_t kEmptyPin = 0xFFFF;
 constexpr uint8_t kMaxUsers = 8;
 constexpr uint8_t kEventWindow = 8;  // how many recent events are kept
 constexpr uint8_t kPinLength = 4;
-constexpr uint32_t kKeypadTimeoutMs = 5000;  // reset enter pin buffer if no key pressed for this long
+constexpr uint32_t kKeypadTimeoutMs = 5000;  // a half-typed PIN is discarded after this long without a digit
 
 struct Event {
   uint16_t seq;  // 0 = empty slot; otherwise increases by 1 per event
@@ -110,7 +110,7 @@ class DoorController {
   // Keypad entry buffer
   uint16_t entryValue_ = 0;
   uint8_t entryDigits_ = 0;
-  uint32_t keyEnteredAtMs_ = 0;  // time of last keypress, for timeout
+  uint32_t keyEnteredAtMs_ = 0;  // time of the last digit pressed; the entry timeout counts from here
 
   uint16_t pins_[kMaxUsers];
   uint16_t config_[kConfigFieldCount];

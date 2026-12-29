@@ -30,7 +30,7 @@ REGISTER_PREFIXES = ("DISCRETE_INPUT_", "COIL_", "INPUT_REG_", "HOLDING_REG_")
 # Matches one C++ constant, for example:  constexpr uint16_t INPUT_REG_STATE = 1;
 CONSTANT_LINE = re.compile(
     r"""
-    constexpr \s+ uint(8|16)_t \s+   # 'constexpr uint16_t ' (or uint8_t)
+    constexpr \s+ uint(8|16|32)_t \s+   # 'constexpr uint16_t ' (or uint8_t, uint32_t)
     (?P<name> \w+ )                  # the name: INPUT_REG_STATE
     \s* = \s*                        # ' = '
     (?P<value> 0x[0-9A-Fa-f]+ | \d+ )  # the value, hex (0xFFFF) or decimal (1)
@@ -190,6 +190,7 @@ def test_sizes_and_special_values_match_between_firmware_and_python():
         "number of config registers": constants["kConfigFieldCount"],
         "empty PIN marker": constants["kEmptyPin"],
         "no-data marker": constants["kNoData"],
+        "keypad timeout (ms)": constants["kKeypadTimeoutMs"],
     }
     python = {
         "firmware version": registers.FIRMWARE_VERSION,
@@ -198,6 +199,7 @@ def test_sizes_and_special_values_match_between_firmware_and_python():
         "number of config registers": len(registers.CONFIG_REGISTERS),
         "empty PIN marker": registers.EMPTY_PIN,
         "no-data marker": registers.NO_DATA,
+        "keypad timeout (ms)": registers.KEYPAD_TIMEOUT_MS,
     }
     log.info("comparing %s", ", ".join(firmware))
 

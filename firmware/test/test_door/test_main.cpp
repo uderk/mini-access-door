@@ -102,6 +102,37 @@ void test_new_pin_is_accepted_after_an_earlier_entry_timed_out() {
   TEST_ASSERT_STATE(State::Unlocked, door.state());
 }
 
+void test_half_typed_pin_is_forgotten_while_the_door_is_unlocked() {
+  // The timeout is about the entry, not the door state: PINs are also checked while Unlocked.
+  uint32_t now = 0;
+  DoorController door(now);
+  door.setPin(0, 1234, now);
+  door.setConfig(ConfigField::UnlockTimeS, 60, now);  // a long unlock time, so the door stays open
+  type(door, "1234#", now);
+  TEST_ASSERT_STATE(State::Unlocked, door.state());
+
+  now += 1000;
+  type(door, "12", now);  // someone types "12" while the door is open and walks away
+  now += kKeypadTimeoutMs + 1000;
+  door.tick(now);
+  type(door, "34#", now);  // the next person types only the second half
+  TEST_ASSERT_EVENT(EventCode::AccessDenied, latest(door).code);
+  TEST_ASSERT_EQUAL_UINT16(1, door.failedAttempts());
+}
+
+void test_keypad_timeout_survives_millis_wraparound() {
+  // "last digit + timeout" overflows uint32_t near the wrap; reached() must still see the 5 s.
+  uint32_t now = 0xFFFFFFFFu - 1000;  // 1 s before the millisecond counter wraps to 0
+  DoorController door(now);
+  door.setPin(0, 1234, now);
+  type(door, "12", now);
+  now += kKeypadTimeoutMs;  // wraps around (unsigned arithmetic); exactly the timeout passed
+  door.tick(now);
+  type(door, "34#", now);
+  TEST_ASSERT_EVENT(EventCode::AccessDenied, latest(door).code);
+  TEST_ASSERT_STATE(State::Locked, door.state());
+}
+
 void test_slow_typist_with_short_pauses_gets_in() {
   // The timeout counts from the last key, so a steady typist with pauses just under it still gets in,
   // even though the whole PIN takes much longer than the timeout.
@@ -339,6 +370,8 @@ int main(int argc, char** argv) {
   RUN_SELECTED(test_event_seq_wraps_to_one_skipping_zero);
   RUN_SELECTED(test_half_typed_pin_is_forgotten_after_the_timeout);
   RUN_SELECTED(test_new_pin_is_accepted_after_an_earlier_entry_timed_out);
+  RUN_SELECTED(test_half_typed_pin_is_forgotten_while_the_door_is_unlocked);
+  RUN_SELECTED(test_keypad_timeout_survives_millis_wraparound);
   RUN_SELECTED(test_slow_typist_with_short_pauses_gets_in);
   RUN_SELECTED(test_entry_kept_until_just_before_the_timeout);
   RUN_SELECTED(test_entry_cleared_at_exactly_the_timeout);
