@@ -39,6 +39,8 @@ HOLDING_REG_PIN_BASE = 10
 MAX_USERS = 8
 # A half-typed PIN is discarded after this long without a digit (kKeypadTimeoutMs in the firmware).
 KEYPAD_TIMEOUT_MS = 5000
+# CONFIG_CHANGED event data: 0..3 = the config register, PIN_SLOT_EVENT_DATA + s = PIN slot s.
+PIN_SLOT_EVENT_DATA = 0x100
 HOLDING_REG_SIM_KEYPAD = 100
 HOLDING_REG_SIM_DOOR_SENSOR = 101
 

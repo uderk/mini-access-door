@@ -30,6 +30,11 @@ DoorController::DoorController(uint32_t nowMs) {
   log(EventCode::PowerUp, kNoData);
 }
 
+// The moment a configured duration (set in seconds, e.g. the unlock time) ends, counted from startMs.
+uint32_t DoorController::deadlineAfter(uint32_t startMs, ConfigField field) const {
+  return startMs + seconds(config(field));
+}
+
 // Wrap-safe "has the deadline passed?". A uint32 millisecond counter wraps
 // after ~49.7 days; comparing the signed difference keeps working across that.
 bool DoorController::reached(uint32_t nowMs, uint32_t deadlineMs) {
@@ -51,7 +56,7 @@ void DoorController::tick(uint32_t nowMs) {
     log(EventCode::LockoutEnded, kNoData);
   }
   if (doorOpen_ && !heldOpenReported_ &&
-      reached(nowMs, doorOpenedAtMs_ + seconds(config(ConfigField::HeldOpenTimeS)))) {
+      reached(nowMs, deadlineAfter(doorOpenedAtMs_, ConfigField::HeldOpenTimeS))) {
     heldOpenReported_ = true;
     log(EventCode::DoorHeldOpen, kNoData);
   }
@@ -63,10 +68,7 @@ bool DoorController::keypad(char key, uint32_t nowMs) {
 
   if (key >= '0' && key <= '9') {
     keyEnteredAtMs_ = nowMs;  // the timeout counts from the last digit
-    if (entryDigits_ < 255) ++entryDigits_;
-    if (entryDigits_ <= kPinLength) {
-      entryValue_ = static_cast<uint16_t>(entryValue_ * 10 + (key - '0'));
-    }
+    appendDigit(key);
     return true;
   }
   if (key == '*') {
@@ -91,7 +93,7 @@ void DoorController::submitEntry(uint32_t nowMs) {
     for (uint8_t slot = 0; slot < kMaxUsers; ++slot) {
       if (pins_[slot] != kEmptyPin && pins_[slot] == entryValue_) {
         failedAttempts_ = 0;
-        unlockUntil(nowMs + seconds(config(ConfigField::UnlockTimeS)));
+        unlockUntil(deadlineAfter(nowMs, ConfigField::UnlockTimeS));
         log(EventCode::AccessGranted, slot);
         return;
       }
@@ -102,7 +104,7 @@ void DoorController::submitEntry(uint32_t nowMs) {
   log(EventCode::AccessDenied, kNoData);
   if (failedAttempts_ >= config(ConfigField::LockoutThreshold)) {
     state_ = State::LockedOut;
-    lockoutDeadlineMs_ = nowMs + seconds(config(ConfigField::LockoutTimeS));
+    lockoutDeadlineMs_ = deadlineAfter(nowMs, ConfigField::LockoutTimeS);
     log(EventCode::LockoutStarted, kNoData);
   }
 }
@@ -111,7 +113,7 @@ void DoorController::remoteUnlock(uint32_t nowMs) {
   tick(nowMs);
   // An operator unlock overrides a keypad lockout.
   failedAttempts_ = 0;
-  unlockUntil(nowMs + seconds(config(ConfigField::UnlockTimeS)));
+  unlockUntil(deadlineAfter(nowMs, ConfigField::UnlockTimeS));
   log(EventCode::RemoteUnlock, kNoData);
 }
 
@@ -137,10 +139,10 @@ void DoorController::setDoorOpen(bool open, uint32_t nowMs) {
 
 bool DoorController::setPin(uint8_t slot, uint16_t newPin, uint32_t nowMs) {
   if (slot >= kMaxUsers) return false;
-  if (newPin > 9999 && newPin != kEmptyPin) return false;
+  if (newPin > kMaxPin && newPin != kEmptyPin) return false;
   tick(nowMs);
   pins_[slot] = newPin;
-  log(EventCode::ConfigChanged, static_cast<uint16_t>(0x100 + slot));
+  log(EventCode::ConfigChanged, static_cast<uint16_t>(kPinSlotEventData + slot));
   return true;
 }
 
@@ -176,6 +178,17 @@ void DoorController::log(EventCode code, uint16_t data) {
 void DoorController::clearEntry() {
   entryValue_ = 0;
   entryDigits_ = 0;
+}
+
+// Adds one typed digit ('0'..'9') to the entry. The entry is kept as a number, because the stored
+// PINs are numbers (Modbus registers hold 16-bit values): typing 1, 2, 3, 4 builds 1, 12, 123, 1234.
+// Digits beyond kPinLength are only counted, so the entry is later denied as too long.
+void DoorController::appendDigit(char key) {
+  if (entryDigits_ < 255) ++entryDigits_;
+  if (entryDigits_ <= kPinLength) {
+    const uint16_t digit = static_cast<uint16_t>(key - '0');  // '7' - '0' = 7 (ASCII codes are in order)
+    entryValue_ = static_cast<uint16_t>(entryValue_ * 10 + digit);
+  }
 }
 
 const char* stateName(State state) {

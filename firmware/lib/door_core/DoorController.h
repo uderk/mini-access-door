@@ -51,7 +51,10 @@ constexpr uint16_t kEmptyPin = 0xFFFF;
 constexpr uint8_t kMaxUsers = 8;
 constexpr uint8_t kEventWindow = 8;  // how many recent events are kept
 constexpr uint8_t kPinLength = 4;
+constexpr uint16_t kMaxPin = 9999;  // the largest PIN with kPinLength digits
 constexpr uint32_t kKeypadTimeoutMs = 5000;  // a half-typed PIN is discarded after this long without a digit
+// CONFIG_CHANGED event data: 0..3 = the config field, kPinSlotEventData + s = PIN slot s.
+constexpr uint16_t kPinSlotEventData = 0x100;
 
 struct Event {
   uint16_t seq;  // 0 = empty slot; otherwise increases by 1 per event
@@ -97,6 +100,8 @@ class DoorController {
   void unlockUntil(uint32_t deadlineMs);
   void log(EventCode code, uint16_t data);
   void clearEntry();
+  void appendDigit(char key);
+  uint32_t deadlineAfter(uint32_t startMs, ConfigField field) const;
   static bool reached(uint32_t nowMs, uint32_t deadlineMs);
 
   State state_ = State::Locked;

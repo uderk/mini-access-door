@@ -7,6 +7,14 @@ namespace door {
 using modbus::ExceptionCode;
 using namespace reg;
 
+namespace {
+
+// Register address -> what it stands for. Callers check that the address is in the range first.
+uint8_t pinSlotOf(uint16_t address) { return static_cast<uint8_t>(address - HOLDING_REG_PIN_BASE); }
+ConfigField configFieldOf(uint16_t address) { return static_cast<ConfigField>(address - HOLDING_REG_CONFIG_BASE); }
+
+}  // namespace
+
 ExceptionCode DoorModbusMap::readCoil(uint16_t address, bool& out) {
   if (address == COIL_REMOTE_UNLOCK) {
     out = false;  // command coil: always reads 0
@@ -59,11 +67,11 @@ ExceptionCode DoorModbusMap::readInput(uint16_t address, uint16_t& out) {
 
 ExceptionCode DoorModbusMap::readHolding(uint16_t address, uint16_t& out) {
   if (address < HOLDING_REG_CONFIG_BASE + kConfigFieldCount) {
-    out = controller_.config(static_cast<ConfigField>(address - HOLDING_REG_CONFIG_BASE));
+    out = controller_.config(configFieldOf(address));
     return ExceptionCode::None;
   }
   if (address >= HOLDING_REG_PIN_BASE && address < HOLDING_REG_PIN_BASE + kMaxUsers) {
-    out = controller_.pin(static_cast<uint8_t>(address - HOLDING_REG_PIN_BASE));
+    out = controller_.pin(pinSlotOf(address));
     return ExceptionCode::None;
   }
   if (simHooks_ && address == HOLDING_REG_SIM_KEYPAD) {
@@ -79,12 +87,12 @@ ExceptionCode DoorModbusMap::readHolding(uint16_t address, uint16_t& out) {
 
 ExceptionCode DoorModbusMap::writeHolding(uint16_t address, uint16_t value) {
   if (address < HOLDING_REG_CONFIG_BASE + kConfigFieldCount) {
-    return controller_.setConfig(static_cast<ConfigField>(address - HOLDING_REG_CONFIG_BASE), value, nowMs_)
+    return controller_.setConfig(configFieldOf(address), value, nowMs_)
                ? ExceptionCode::None
                : ExceptionCode::IllegalDataValue;
   }
   if (address >= HOLDING_REG_PIN_BASE && address < HOLDING_REG_PIN_BASE + kMaxUsers) {
-    return controller_.setPin(static_cast<uint8_t>(address - HOLDING_REG_PIN_BASE), value, nowMs_)
+    return controller_.setPin(pinSlotOf(address), value, nowMs_)
                ? ExceptionCode::None
                : ExceptionCode::IllegalDataValue;
   }
