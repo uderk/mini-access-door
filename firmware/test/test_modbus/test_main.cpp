@@ -35,6 +35,10 @@ void tearDown() {
   delete gController;
 }
 
+// The tests are in an anonymous namespace, so a test that main() forgets to run is an unused
+// function, and the build fails (-Werror=unused-function in platformio.ini) instead of skipping it.
+namespace {
+
 void test_read_firmware_version() {
   const uint8_t request[] = {0x04, 0x00, 0x00, 0x00, 0x01};  // function code 04, address 0, quantity 1
   TEST_ASSERT_EQUAL(4, call(request, sizeof(request)));
@@ -135,6 +139,8 @@ void test_remote_unlock_coil() {
   TEST_ASSERT_EQUAL(5, call(request, sizeof(request)));
   TEST_ASSERT_STATE(State::Unlocked, gController->state());
 }
+
+}  // namespace
 
 int main(int argc, char** argv) {
   selectTestFromArgs(argc, argv);

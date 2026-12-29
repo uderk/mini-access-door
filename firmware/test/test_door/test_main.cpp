@@ -27,6 +27,10 @@ Event latest(const DoorController& door) { return door.eventSlot(door.eventSeq()
 void setUp() {}
 void tearDown() {}
 
+// The tests are in an anonymous namespace, so a test that main() forgets to run is an unused
+// function, and the build fails (-Werror=unused-function in platformio.ini) instead of skipping it.
+namespace {
+
 void test_starts_locked_with_power_up_event() {
   const uint32_t now = 0;
   DoorController door(now);
@@ -348,6 +352,8 @@ void test_every_state_and_event_has_a_name() {
   TEST_ASSERT_EQUAL_STRING("LOCKED_OUT", stateName(State::LockedOut));
   TEST_ASSERT_EQUAL_STRING("UNKNOWN", eventName(static_cast<EventCode>(999)));  // not a real code
 }
+
+}  // namespace
 
 int main(int argc, char** argv) {
   selectTestFromArgs(argc, argv);
