@@ -115,10 +115,17 @@ jobs:
         run: pio test -e native
 
   system-tests:
-    name: 4 · System tests
+    name: 4 · System tests (${{ matrix.framing }})
     needs: [build-simulator, unit-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # The same tests twice: Modbus TCP, and Modbus RTU frames (the serial framing of Wokwi and the Mega).
+    strategy:
+      fail-fast: false
+      matrix:
+        framing: [tcp, rtu]
+    env:
+      DOOR_FRAMING: ${{ matrix.framing }}
     steps:
       - name: Check out the code
         uses: actions/checkout@v5
@@ -145,6 +152,6 @@ jobs:
         if: always()  # especially when tests failed
         uses: actions/upload-artifact@v5
         with:
-          name: test-report
+          name: test-report-${{ matrix.framing }}
           path: python/reports/report.html
           if-no-files-found: ignore

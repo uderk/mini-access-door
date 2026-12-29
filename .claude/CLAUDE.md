@@ -23,6 +23,8 @@ cd firmware && cppcheck --std=c++11 --enable=warning,style,performance,portabili
   Which tests run side by side is decided at run time, so to replay an order run serially:
   `-n 0 --randomly-seed=<seed>` (or `--randomly-seed=last`); compare with the file order using `-p no:randomly`.
   `-n 0` is also the way to run serially for a debugger.
+- Modbus RTU instead of TCP: `DOOR_FRAMING=rtu` (the simulator then runs with `--rtu`: RTU frames over
+  TCP, the framing of Wokwi and the Mega). CI runs the system tests with both.
 - Run against another device: `DOOR_TARGET=host:port`. Tests marked `sim_only` are skipped there, and
   tests run one at a time (conftest.py switches parallel runs off: it is one door).
 

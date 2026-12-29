@@ -7,6 +7,11 @@ Target selection (environment variable DOOR_TARGET):
                     test it is put back into its factory state through the
                     factory-reset test hook, so every test still starts fresh.
 
+Framing (environment variable DOOR_FRAMING):
+    unset / "tcp"   Modbus TCP (default)
+    "rtu"           Modbus RTU frames over the same TCP connection, as on the
+                    serial line of Wokwi and the Mega; the simulator runs with --rtu
+
 The same tests should run against every target. Where they don't, we have
 found a difference between simulation and reality, which is the point of Stage C.
 
@@ -60,7 +65,7 @@ def _free_port() -> int:
 class Simulator:
     """Runs the simulator as a child process; its console output goes to a log file."""
 
-    def __init__(self, log_path: Path):
+    def __init__(self, log_path: Path, rtu: bool = False):
         exe = Path(os.environ.get("DOOR_SIM_EXE", DEFAULT_SIM))
         if not exe.exists():
             pytest.exit(f"simulator not found: {exe}\nBuild it first: cd firmware && pio run -e sim", 2)
@@ -68,7 +73,8 @@ class Simulator:
         self.log_path = log_path
         # Open for the simulator's whole life, closed in stop(): a `with` block can't span that.
         self._log = open(log_path, "w")  # noqa: SIM115
-        self.proc = subprocess.Popen([str(exe), "--port", str(self.port)], stdout=self._log, stderr=subprocess.STDOUT)
+        args = [str(exe), "--port", str(self.port)] + (["--rtu"] if rtu else [])
+        self.proc = subprocess.Popen(args, stdout=self._log, stderr=subprocess.STDOUT)
         self._wait_until_listening()
 
     def _wait_until_listening(self, timeout: float = 5.0) -> None:
@@ -92,8 +98,16 @@ class Simulator:
         self._log.close()
 
 
+def _framing() -> str:
+    """The Modbus framing of this run: "tcp" (the default) or "rtu"."""
+    framing = os.environ.get("DOOR_FRAMING", "tcp")
+    if framing not in ("tcp", "rtu"):
+        pytest.exit(f"DOOR_FRAMING must be 'tcp' or 'rtu', not {framing!r}", 2)
+    return framing
+
+
 def _connect(host: str, port: int) -> DoorClient:
-    client = DoorClient(host, port)
+    client = DoorClient(host, port, framing=_framing())
     if not client.connect():
         raise RuntimeError(f"cannot connect to {host}:{port}")
     return client
@@ -116,7 +130,7 @@ def _start_target(log_path: Path):
     """Returns (client, stop_callback)."""
     target = _target()
     if target == "sim":
-        sim = Simulator(log_path)
+        sim = Simulator(log_path, rtu=_framing() == "rtu")
         log.info("started a fresh simulator on port %d", sim.port)
         client = _connect("127.0.0.1", sim.port)
         return client, sim.stop
@@ -136,6 +150,12 @@ def raw_door(request, tmp_path):
     yield client
     client.close()
     stop()
+
+
+@pytest.fixture
+def framing() -> str:
+    """The Modbus framing of this run, "tcp" or "rtu" (DOOR_FRAMING)."""
+    return _framing()
 
 
 @pytest.fixture
@@ -201,9 +221,10 @@ def pytest_cmdline_main(config):
 
 
 def pytest_report_header(config):
+    lines = [f"DOOR_FRAMING={_framing()}"]
     if _external_target():
-        return f"DOOR_TARGET={_target()}: a running device, so tests run one at a time"
-    return None
+        lines.append(f"DOOR_TARGET={_target()}: a running device, so tests run one at a time")
+    return lines
 
 
 # ---- Simulator-only tests -----------------------------------------------------

@@ -1,8 +1,13 @@
 // Stage A device simulator: runs the door logic on the PC and serves it over
 // Modbus TCP. Everything device-specific lives in lib/door_core; this file only
-// adds the "transport": sockets, MBAP framing, a real clock and console output.
+// adds the "transport": sockets, framing, a real clock and console output.
 //
-// Usage: program [--port 5020] [--host 127.0.0.1] [--quiet]
+// Usage: program [--port 5020] [--host 127.0.0.1] [--quiet] [--rtu]
+//
+// --rtu: "RTU over TCP": the same socket, but every message is a Modbus RTU frame
+// (address + PDU + CRC, see ModbusRtu.h) instead of an MBAP frame. RTU has no length
+// field: as on a serial line, a frame ends when no byte has come for a short while.
+// This is the framing Wokwi and the Mega use on their serial line.
 
 #include <chrono>
 #include <csignal>
@@ -31,6 +36,7 @@ static void closeSocket(socket_t sock) { close(sock); }
 #include "DoorController.h"
 #include "DoorModbusMap.h"
 #include "ModbusPdu.h"
+#include "ModbusRtu.h"
 
 namespace {
 
@@ -99,9 +105,26 @@ void printNewEvents(const door::DoorController& door, const door::DoorModbusMap&
 }
 
 struct Client {
-  socket_t sock;
+  socket_t sock = INVALID_SOCKET;
   std::vector<uint8_t> buffer;
+  uint32_t lastByteMs = 0;  // RTU: when the last byte arrived
 };
+
+// RTU: a frame ends after this much silence. On a serial line the rule is 3.5 characters,
+// about 3.6 ms at 9600 baud; a little more here, because the main loop wakes every few ms.
+const uint32_t kRtuSilenceMs = 5;
+const uint8_t kRtuUnitAddress = 1;  // the address this device answers to in RTU mode
+
+// RTU: once the line has been silent long enough, the buffer holds one frame. Handles it.
+void serveRtuFrame(Client& client, door::DoorModbusMap& map) {
+  if (client.buffer.empty() || nowMs() - client.lastByteMs < kRtuSilenceMs) return;
+  uint8_t response[modbus::kMaxRtuFrameSize];
+  map.setNow(nowMs());
+  const size_t length = modbus::processRtuFrame(map, kRtuUnitAddress, client.buffer.data(),
+                                                client.buffer.size(), response);
+  if (length > 0) send(client.sock, reinterpret_cast<const char*>(response), static_cast<int>(length), 0);
+  client.buffer.clear();  // also a damaged frame: dropped without a reply, the master retries
+}
 
 // Handles all complete MBAP frames in the client's buffer.
 // Returns false if the connection must be closed (protocol violation).
@@ -141,13 +164,15 @@ int main(int argc, char** argv) {
   int port = 5020;
   std::string host = "127.0.0.1";
   bool quiet = false;
+  bool rtu = false;
   for (int i = 1; i < argc; ++i) {
     const std::string arg = argv[i];
     if (arg == "--port" && i + 1 < argc) port = std::atoi(argv[++i]);
     else if (arg == "--host" && i + 1 < argc) host = argv[++i];
     else if (arg == "--quiet") quiet = true;
+    else if (arg == "--rtu") rtu = true;
     else {
-      std::fprintf(stderr, "usage: %s [--port 5020] [--host 127.0.0.1] [--quiet]\n", argv[0]);
+      std::fprintf(stderr, "usage: %s [--port 5020] [--host 127.0.0.1] [--quiet] [--rtu]\n", argv[0]);
       return 2;
     }
   }
@@ -187,7 +212,8 @@ int main(int argc, char** argv) {
   door::DoorModbusMap map(controller, /*simHooks=*/true);
   ConsoleState console;
 
-  std::printf("Mini access door simulator listening on %s:%d (Modbus TCP)\n", host.c_str(), port);
+  std::printf("Mini access door simulator listening on %s:%d (%s)\n", host.c_str(), port,
+              rtu ? "Modbus RTU over TCP, unit 1" : "Modbus TCP");
   if (!quiet) printNewEvents(controller, map, console);
   std::fflush(stdout);
 
@@ -204,7 +230,11 @@ int main(int argc, char** argv) {
       if (client.sock > maxFd) maxFd = client.sock;
     }
 
-    timeval timeout{0, 10 * 1000};  // 10 ms: also the tick rate of the device logic
+    // 10 ms: also the tick rate of the device logic. 1 ms while an RTU frame is arriving, so its
+    // end (the silence after the last byte) is noticed quickly.
+    bool rtuFramePending = false;
+    for (const Client& client : clients) rtuFramePending = rtuFramePending || (rtu && !client.buffer.empty());
+    timeval timeout{0, (rtuFramePending ? 1 : 10) * 1000};
     const int ready = select(static_cast<int>(maxFd + 1), &readSet, nullptr, nullptr, &timeout);
 
     if (ready > 0 && FD_ISSET(listener, &readSet)) {
@@ -225,9 +255,15 @@ int main(int argc, char** argv) {
           keep = false;
         } else {
           client.buffer.insert(client.buffer.end(), chunk, chunk + received);
-          keep = serveFrames(client, map);
+          if (rtu) {
+            client.lastByteMs = nowMs();
+            keep = client.buffer.size() <= 2 * modbus::kMaxRtuFrameSize;  // a runaway stream: close it
+          } else {
+            keep = serveFrames(client, map);
+          }
         }
       }
+      if (keep && rtu) serveRtuFrame(client, map);
       if (keep) {
         ++i;
       } else {

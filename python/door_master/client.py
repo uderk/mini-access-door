@@ -12,6 +12,7 @@ from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass
 
+from pymodbus import FramerType
 from pymodbus.client import ModbusTcpClient
 
 from . import registers
@@ -99,8 +100,14 @@ class Status:
 
 
 class DoorClient:
-    def __init__(self, host: str = "127.0.0.1", port: int = 5020, timeout: float = 2.0):
-        self._client = ModbusTcpClient(host, port=port, timeout=timeout, retries=1)
+    def __init__(self, host: str = "127.0.0.1", port: int = 5020, timeout: float = 2.0, framing: str = "tcp"):
+        """framing: "tcp" (Modbus TCP, MBAP header) or "rtu" (Modbus RTU frames over the same TCP
+        connection: address + PDU + CRC, as on the serial line of Wokwi and the Mega)."""
+        framers = {"tcp": FramerType.SOCKET, "rtu": FramerType.RTU}
+        if framing not in framers:
+            raise ValueError(f"framing must be 'tcp' or 'rtu', not {framing!r}")
+        self._client = ModbusTcpClient(host, port=port, timeout=timeout, retries=1, framer=framers[framing])
+        self.host, self.port, self.framing = host, port, framing  # where the device is, and how it talks
         self._depth = 0  # > 0 while inside another logged action: log details at DEBUG only
 
     # ---- logging -------------------------------------------------------------
