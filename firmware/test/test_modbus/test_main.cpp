@@ -13,6 +13,10 @@ using namespace door;
 
 namespace {
 
+// No time passes in these tests: the controller starts at this time, and the map's own clock
+// (DoorModbusMap::setNow) stays at its default of 0, so every request happens at the same moment.
+const uint32_t now = 0;
+
 DoorController* gController = nullptr;
 DoorModbusMap* gMap = nullptr;
 uint8_t gResponse[modbus::kMaxPduSize];
@@ -22,7 +26,7 @@ size_t call(const uint8_t* request, size_t length) { return modbus::processPdu(*
 }  // namespace
 
 void setUp() {
-  gController = new DoorController(0);
+  gController = new DoorController(now);
   gMap = new DoorModbusMap(*gController, /*simHooks=*/true);
 }
 
@@ -101,7 +105,7 @@ void test_write_multiple_is_not_atomic() {
 }
 
 void test_keypad_hook_unlocks() {
-  gController->setPin(0, 1234, 0);
+  gController->setPin(0, 1234, now);
   const char* keys = "1234#";
   for (const char* key = keys; *key; ++key) {
     const uint8_t request[] = {0x06, 0x00, 0x64, 0x00, static_cast<uint8_t>(*key)};  // holding register 100

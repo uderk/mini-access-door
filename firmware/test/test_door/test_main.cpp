@@ -1,5 +1,9 @@
 // Unit tests for the door logic. Time is a plain number here (a fake clock),
 // so "wait 5 seconds" takes no real time and every run gives the same result.
+//
+// Each test keeps its own clock in `now` (milliseconds) and only moves it forward with
+// `now += ...`, so the timeline reads in order and can't jump back by accident. Tests where
+// no time passes use `const uint32_t now = 0`.
 #include <string.h>
 #include <unity.h>
 
@@ -24,7 +28,8 @@ void setUp() {}
 void tearDown() {}
 
 void test_starts_locked_with_power_up_event() {
-  DoorController door(0);
+  const uint32_t now = 0;
+  DoorController door(now);
   TEST_ASSERT_STATE(State::Locked, door.state());
   TEST_ASSERT_TRUE(door.lockEngaged());
   TEST_ASSERT_EQUAL_UINT16(1, door.eventSeq());
@@ -32,135 +37,159 @@ void test_starts_locked_with_power_up_event() {
 }
 
 void test_correct_pin_unlocks_and_relocks_after_unlock_time() {
-  DoorController door(0);
-  door.setPin(2, 1234, 0);
-  type(door, "1234#", 100);
+  uint32_t now = 0;
+  DoorController door(now);
+  door.setPin(2, 1234, now);
+  now += 100;
+  type(door, "1234#", now);
   TEST_ASSERT_STATE(State::Unlocked, door.state());
   TEST_ASSERT_EVENT(EventCode::AccessGranted, latest(door).code);
   TEST_ASSERT_EQUAL_UINT16(2, latest(door).data);  // user slot
 
-  door.tick(100 + 4999);  // default unlock time is 5 s
+  now += 4999;  // 1 ms before the default unlock time of 5 s ends
+  door.tick(now);
   TEST_ASSERT_STATE(State::Unlocked, door.state());
-  door.tick(100 + 5000);
+  now += 1;  // unlock time over
+  door.tick(now);
   TEST_ASSERT_STATE(State::Locked, door.state());
   TEST_ASSERT_EVENT(EventCode::Relocked, latest(door).code);
 }
 
 void test_pin_with_leading_zero() {
-  DoorController door(0);
-  door.setPin(0, 42, 0);  // PIN "0042"
-  type(door, "42#", 0);
+  const uint32_t now = 0;
+  DoorController door(now);
+  door.setPin(0, 42, now);  // PIN "0042"
+  type(door, "42#", now);
   TEST_ASSERT_STATE(State::Locked, door.state());  // only 2 digits: denied
-  type(door, "0042#", 0);
+  type(door, "0042#", now);
   TEST_ASSERT_STATE(State::Unlocked, door.state());
 }
 
 void test_too_short_and_too_long_entries_are_denied() {
-  DoorController door(0);
-  door.setPin(0, 1234, 0);
-  type(door, "123#", 0);
+  const uint32_t now = 0;
+  DoorController door(now);
+  door.setPin(0, 1234, now);
+  type(door, "123#", now);
   TEST_ASSERT_EVENT(EventCode::AccessDenied, latest(door).code);
-  type(door, "12345#", 0);  // starts with the right PIN, but too long
+  type(door, "12345#", now);  // starts with the right PIN, but too long
   TEST_ASSERT_EVENT(EventCode::AccessDenied, latest(door).code);
   TEST_ASSERT_STATE(State::Locked, door.state());
 }
 
 void test_star_clears_entry() {
-  DoorController door(0);
-  door.setPin(0, 1234, 0);
-  type(door, "99*1234#", 0);
+  const uint32_t now = 0;
+  DoorController door(now);
+  door.setPin(0, 1234, now);
+  type(door, "99*1234#", now);
   TEST_ASSERT_STATE(State::Unlocked, door.state());
 }
 
 void test_empty_slot_never_matches() {
-  DoorController door(0);
+  const uint32_t now = 0;
+  DoorController door(now);
   // No PINs set. 0xFFFF can't be typed anyway, but make sure nothing opens.
-  type(door, "0000#", 0);
-  type(door, "9999#", 0);
+  type(door, "0000#", now);
+  type(door, "9999#", now);
   TEST_ASSERT_STATE(State::Locked, door.state());
 }
 
 void test_lockout_after_threshold_and_recovery() {
-  DoorController door(0);
-  door.setPin(0, 1234, 0);
-  type(door, "1111#", 0);
-  type(door, "2222#", 0);
+  uint32_t now = 0;
+  DoorController door(now);
+  door.setPin(0, 1234, now);
+  type(door, "1111#", now);
+  type(door, "2222#", now);
   TEST_ASSERT_STATE(State::Locked, door.state());
-  type(door, "3333#", 0);  // 3rd failure = default threshold
+  type(door, "3333#", now);  // 3rd failure = default threshold: lockout starts now
   TEST_ASSERT_STATE(State::LockedOut, door.state());
   TEST_ASSERT_TRUE(door.redLed());
 
-  type(door, "1234#", 1000);  // correct PIN, but locked out
+  now += 1000;
+  type(door, "1234#", now);  // correct PIN, but locked out
   TEST_ASSERT_STATE(State::LockedOut, door.state());
   TEST_ASSERT_EVENT(EventCode::DeniedLockedOut, latest(door).code);
 
-  door.tick(30000);  // default lockout time 30 s
+  now += 29000;  // 30 s after the lockout started: the default lockout time is over
+  door.tick(now);
   TEST_ASSERT_STATE(State::Locked, door.state());
   TEST_ASSERT_EQUAL_UINT16(0, door.failedAttempts());
-  type(door, "1234#", 30001);
+  now += 1;
+  type(door, "1234#", now);
   TEST_ASSERT_STATE(State::Unlocked, door.state());
 }
 
 void test_success_resets_failed_attempts() {
-  DoorController door(0);
-  door.setPin(0, 1234, 0);
-  type(door, "1111#", 0);
-  type(door, "1111#", 0);
-  type(door, "1234#", 0);
+  const uint32_t now = 0;
+  DoorController door(now);
+  door.setPin(0, 1234, now);
+  type(door, "1111#", now);
+  type(door, "1111#", now);
+  type(door, "1234#", now);
   TEST_ASSERT_EQUAL_UINT16(0, door.failedAttempts());
 }
 
 void test_remote_unlock_overrides_lockout() {
-  DoorController door(0);
-  type(door, "1111#1111#1111#", 0);
+  uint32_t now = 0;
+  DoorController door(now);
+  type(door, "1111#1111#1111#", now);
   TEST_ASSERT_STATE(State::LockedOut, door.state());
-  door.remoteUnlock(10);
+  now += 10;
+  door.remoteUnlock(now);
   TEST_ASSERT_STATE(State::Unlocked, door.state());
   TEST_ASSERT_EVENT(EventCode::RemoteUnlock, latest(door).code);
 }
 
 void test_door_forced_open_when_opened_while_locked() {
-  DoorController door(0);
-  door.setDoorOpen(true, 0);
+  const uint32_t now = 0;
+  DoorController door(now);
+  door.setDoorOpen(true, now);
   TEST_ASSERT_EVENT(EventCode::DoorForcedOpen, latest(door).code);
 }
 
 void test_no_forced_open_event_when_opened_while_unlocked() {
-  DoorController door(0);
-  door.setPin(0, 1234, 0);
-  type(door, "1234#", 0);
-  door.setDoorOpen(true, 10);
+  uint32_t now = 0;
+  DoorController door(now);
+  door.setPin(0, 1234, now);
+  type(door, "1234#", now);
+  now += 10;
+  door.setDoorOpen(true, now);
   TEST_ASSERT_EVENT(EventCode::DoorOpened, latest(door).code);
 }
 
 void test_held_open_reported_once() {
-  DoorController door(0);
-  door.remoteUnlock(0);
-  door.setDoorOpen(true, 0);
-  door.tick(9999);
+  uint32_t now = 0;
+  DoorController door(now);
+  door.remoteUnlock(now);
+  door.setDoorOpen(true, now);
+  now += 9999;  // 1 ms before the default held-open time of 10 s
+  door.tick(now);
   TEST_ASSERT_NOT_EQUAL(EventCode::DoorHeldOpen, latest(door).code);
-  door.tick(10000);  // default held-open time 10 s
+  now += 1;  // held open for 10 s
+  door.tick(now);
   // Relock (5 s) happened earlier; the newest event is the held-open alarm.
   TEST_ASSERT_EVENT(EventCode::DoorHeldOpen, latest(door).code);
   const uint16_t seq = door.eventSeq();
-  door.tick(20000);
+  now += 10000;  // still open, 10 s later
+  door.tick(now);
   TEST_ASSERT_EQUAL_UINT16(seq, door.eventSeq());  // no duplicate alarm
 }
 
 void test_config_validation() {
-  DoorController door(0);
-  TEST_ASSERT_FALSE(door.setConfig(ConfigField::UnlockTimeS, 0, 0));
-  TEST_ASSERT_FALSE(door.setConfig(ConfigField::LockoutThreshold, 11, 0));
-  TEST_ASSERT_TRUE(door.setConfig(ConfigField::UnlockTimeS, 2, 0));
+  const uint32_t now = 0;
+  DoorController door(now);
+  TEST_ASSERT_FALSE(door.setConfig(ConfigField::UnlockTimeS, 0, now));
+  TEST_ASSERT_FALSE(door.setConfig(ConfigField::LockoutThreshold, 11, now));
+  TEST_ASSERT_TRUE(door.setConfig(ConfigField::UnlockTimeS, 2, now));
   TEST_ASSERT_EQUAL_UINT16(2, door.config(ConfigField::UnlockTimeS));
-  TEST_ASSERT_FALSE(door.setPin(0, 10000, 0));
-  TEST_ASSERT_FALSE(door.setPin(kMaxUsers, 1234, 0));
+  TEST_ASSERT_FALSE(door.setPin(0, 10000, now));
+  TEST_ASSERT_FALSE(door.setPin(kMaxUsers, 1234, now));
 }
 
 void test_event_window_keeps_newest_events() {
-  DoorController door(0);
-  for (int i = 0; i < 20; ++i) type(door, "*", 0);  // '*' logs nothing
-  for (int i = 0; i < 20; ++i) door.setDoorOpen(i % 2 == 0, 0);
+  const uint32_t now = 0;
+  DoorController door(now);
+  for (int i = 0; i < 20; ++i) type(door, "*", now);  // '*' logs nothing
+  for (int i = 0; i < 20; ++i) door.setDoorOpen(i % 2 == 0, now);
   const uint16_t newest = door.eventSeq();
   for (uint8_t slot = 0; slot < kEventWindow; ++slot) {
     const Event event = door.eventSlot(slot);
@@ -170,21 +199,24 @@ void test_event_window_keeps_newest_events() {
 }
 
 void test_timers_survive_millis_wraparound() {
-  const uint32_t nearWrap = 0xFFFFFFFFu - 1000;  // 1 s before the counter wraps
-  DoorController door(nearWrap);
-  door.setPin(0, 1234, nearWrap);
-  type(door, "1234#", nearWrap);
-  door.tick(nearWrap + 2000);  // wrapped around; only 2 s passed
+  uint32_t now = 0xFFFFFFFFu - 1000;  // 1 s before the millisecond counter wraps to 0
+  DoorController door(now);
+  door.setPin(0, 1234, now);
+  type(door, "1234#", now);
+  now += 2000;  // wraps around (unsigned arithmetic); only 2 s passed
+  door.tick(now);
   TEST_ASSERT_STATE(State::Unlocked, door.state());
-  door.tick(nearWrap + 5000);
+  now += 3000;  // 5 s after the unlock: the default unlock time is over
+  door.tick(now);
   TEST_ASSERT_STATE(State::Locked, door.state());
 }
 
 void test_event_seq_wraps_to_one_skipping_zero() {
-  DoorController door(0);  // PowerUp is event 1
-  for (uint32_t i = 0; i < 65534; ++i) door.setPin(0, 1234, 0);
+  const uint32_t now = 0;
+  DoorController door(now);  // PowerUp is event 1
+  for (uint32_t i = 0; i < 65534; ++i) door.setPin(0, 1234, now);
   TEST_ASSERT_EQUAL_UINT16(65535, door.eventSeq());
-  door.setPin(0, 1234, 0);  // one more: wraps, and 0 ("empty") is skipped
+  door.setPin(0, 1234, now);  // one more: wraps, and 0 ("empty") is skipped
   TEST_ASSERT_EQUAL_UINT16(1, door.eventSeq());
   TEST_ASSERT_EQUAL_UINT16(1, door.eventSlot(1).seq);
   TEST_ASSERT_EQUAL_UINT16(65535, door.eventSlot(65535 % kEventWindow).seq);
