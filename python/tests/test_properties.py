@@ -12,7 +12,7 @@ from hypothesis import strategies as st
 
 from door_master import EventCode, registers
 
-pins = st.integers(min_value=0, max_value=9999)
+pins = st.integers(min_value=0, max_value=registers.MAX_PIN)
 slots = st.integers(min_value=0, max_value=registers.MAX_USERS - 1)
 
 SETTINGS = settings(

@@ -56,7 +56,7 @@ def test_invalid_pin_value_rejected(raw_door):
     assert raw_door.get_pin(0) is None  # before: empty
 
     with pytest.raises(DoorError) as err:
-        raw_door.set_pin(0, 10000)
+        raw_door.set_pin(0, registers.MAX_PIN + 1)
 
     assert err.value.exception_code == registers.ModbusExceptionCode.ILLEGAL_DATA_VALUE
     assert raw_door.get_pin(0) is None  # nothing was stored

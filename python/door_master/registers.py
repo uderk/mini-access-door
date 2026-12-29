@@ -37,6 +37,7 @@ HOLDING_REG_LOCKOUT_TIME_S = 2
 HOLDING_REG_HELD_OPEN_TIME_S = 3
 HOLDING_REG_PIN_BASE = 10
 MAX_USERS = 8
+MAX_PIN = 9999  # the largest PIN (kMaxPin in the firmware)
 # A half-typed PIN is discarded after this long without a digit (kKeypadTimeoutMs in the firmware).
 KEYPAD_TIMEOUT_MS = 5000
 # CONFIG_CHANGED event data: 0..len(CONFIG_REGISTERS)-1 = the config register, PIN_SLOT_EVENT_DATA + s = PIN slot s.
