@@ -76,17 +76,21 @@ void test_exception_reply_has_address_and_crc_too() {
 }
 
 void test_damaged_frame_is_ignored() {
-  // The same request with one bit flipped in the data: the CRC no longer matches, so no reply,
-  // and nothing is executed.
-  const uint8_t damaged[] = {0x01, 0x06, 0x00, 0x66, 0x00, 0x03, 0xA8, 0x15};  // CRC belongs to "... 00 01"
+  // The valid reset request from test_valid_frame_runs_the_request, with one CRC byte changed.
+  // If it were accepted, the reset would really happen and the PIN would be gone.
+  const uint8_t damaged[] = {0x01, 0x06, 0x00, 0x66, 0x00, 0x01, 0xA8, 0x14};  // valid ends in A8 15
   gController->setPin(0, 1234, now);
   TEST_ASSERT_EQUAL(0, call(damaged, sizeof(damaged)));
-  TEST_ASSERT_EQUAL_UINT16(1234, gController->pin(0));  // no factory reset happened
+  TEST_ASSERT_EQUAL_UINT16(1234, gController->pin(0));  // not executed
 }
 
 void test_frame_for_another_device_is_ignored() {
-  const uint8_t request[] = {0x02, 0x04, 0x00, 0x00, 0x00, 0x01, 0x31, 0xF9};  // unit 2, valid CRC
+  // A write for unit 2, valid CRC: not answered and not executed. The pair to the broadcast test:
+  // address 0 is executed, address 2 is not.
+  const uint8_t request[] = {0x02, 0x06, 0x00, 0x0A, 0x04, 0xD2, 0x2B, 0x66};  // PIN slot 0 = 1234
+  TEST_ASSERT_EQUAL_UINT16(kEmptyPin, gController->pin(0));  // before
   TEST_ASSERT_EQUAL(0, call(request, sizeof(request)));
+  TEST_ASSERT_EQUAL_UINT16(kEmptyPin, gController->pin(0));
 }
 
 void test_broadcast_is_executed_without_a_reply() {
@@ -98,10 +102,27 @@ void test_broadcast_is_executed_without_a_reply() {
 }
 
 void test_too_short_and_too_long_frames_are_ignored() {
-  const uint8_t tooShort[] = {0x01, 0x04, 0x31};  // shorter than address + function code + CRC
+  // Both frames have a valid CRC, so only the length check can reject them.
+  const uint8_t tooShort[] = {0x01, 0x7E, 0x80};  // address + CRC, no function code
   TEST_ASSERT_EQUAL(0, call(tooShort, sizeof(tooShort)));
-  uint8_t tooLong[modbus::kMaxRtuFrameSize + 1] = {0x01, 0x04};
+
+  // One byte over the maximum: address 1, then a request that would be answered if it got through
+  // (function code 0 is unknown, so processPdu would send an exception reply).
+  uint8_t tooLong[modbus::kMaxRtuFrameSize + 1] = {0x01};
+  const size_t crcAt = sizeof(tooLong) - 2;
+  const uint16_t crc = modbus::crc16(tooLong, crcAt);
+  tooLong[crcAt] = static_cast<uint8_t>(crc & 0xFF);
+  tooLong[crcAt + 1] = static_cast<uint8_t>(crc >> 8);
   TEST_ASSERT_EQUAL(0, call(tooLong, sizeof(tooLong)));
+}
+
+void test_damaged_broadcast_is_not_executed() {
+  // A broadcast never answers, so only the register shows whether it ran. One data bit flipped
+  // (04 D2 -> 04 D3), CRC of the original: every device on the bus must drop it.
+  const uint8_t damaged[] = {0x00, 0x06, 0x00, 0x0A, 0x04, 0xD3, 0x2A, 0x84};
+  TEST_ASSERT_EQUAL_UINT16(kEmptyPin, gController->pin(0));  // before
+  TEST_ASSERT_EQUAL(0, call(damaged, sizeof(damaged)));
+  TEST_ASSERT_EQUAL_UINT16(kEmptyPin, gController->pin(0));
 }
 
 void test_valid_frame_runs_the_request() {
@@ -125,6 +146,7 @@ int main(int argc, char** argv) {
   RUN_SELECTED(test_frame_for_another_device_is_ignored);
   RUN_SELECTED(test_broadcast_is_executed_without_a_reply);
   RUN_SELECTED(test_too_short_and_too_long_frames_are_ignored);
+  RUN_SELECTED(test_damaged_broadcast_is_not_executed);
   RUN_SELECTED(test_valid_frame_runs_the_request);
   reportIfSelectedTestMissing();
   return UNITY_END();
