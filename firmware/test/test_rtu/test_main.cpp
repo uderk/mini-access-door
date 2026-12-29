@@ -116,6 +116,25 @@ void test_too_short_and_too_long_frames_are_ignored() {
   TEST_ASSERT_EQUAL(0, call(tooLong, sizeof(tooLong)));
 }
 
+void test_shortest_and_longest_valid_frames_are_answered() {
+  // The exact edges of the length check, so an off-by-one (">=" for ">") fails a test.
+  // 4 bytes: address + function code + CRC. Function code 7 is not supported: an exception reply.
+  const uint8_t shortest[] = {0x01, 0x07, 0x41, 0xE2};
+  const uint8_t shortestReply[] = {0x01, 0x87, 0x01, 0x82, 0x30};
+  TEST_ASSERT_EQUAL(sizeof(shortestReply), call(shortest, sizeof(shortest)));
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(shortestReply, gResponse, sizeof(shortestReply));
+
+  // 256 bytes (kMaxRtuFrameSize): address + a 253-byte PDU (unknown function code 0) + CRC.
+  uint8_t longest[modbus::kMaxRtuFrameSize] = {0x01};
+  const size_t crcAt = sizeof(longest) - 2;
+  const uint16_t crc = modbus::crc16(longest, crcAt);
+  longest[crcAt] = static_cast<uint8_t>(crc & 0xFF);
+  longest[crcAt + 1] = static_cast<uint8_t>(crc >> 8);
+  const uint8_t longestReply[] = {0x01, 0x80, 0x01, 0x80, 0x00};  // exception 01, CRC from pymodbus
+  TEST_ASSERT_EQUAL(sizeof(longestReply), call(longest, sizeof(longest)));
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(longestReply, gResponse, sizeof(longestReply));
+}
+
 void test_damaged_broadcast_is_not_executed() {
   // A broadcast never answers, so only the register shows whether it ran. One data bit flipped
   // (04 D2 -> 04 D3), CRC of the original: every device on the bus must drop it.
@@ -147,6 +166,7 @@ int main(int argc, char** argv) {
   RUN_SELECTED(test_broadcast_is_executed_without_a_reply);
   RUN_SELECTED(test_too_short_and_too_long_frames_are_ignored);
   RUN_SELECTED(test_damaged_broadcast_is_not_executed);
+  RUN_SELECTED(test_shortest_and_longest_valid_frames_are_answered);
   RUN_SELECTED(test_valid_frame_runs_the_request);
   reportIfSelectedTestMissing();
   return UNITY_END();

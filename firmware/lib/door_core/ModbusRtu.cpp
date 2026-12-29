@@ -29,7 +29,9 @@ size_t processRtuFrame(DataModel& model, uint8_t unitAddress, const uint8_t* fra
   if (address != unitAddress && address != kBroadcastAddress) return 0;  // meant for another device
 
   const size_t crcAt = length - 2;
-  const uint16_t received = static_cast<uint16_t>(frame[crcAt] | (frame[crcAt + 1] << 8));  // low byte first
+  // Low byte first. Widen to uint16_t before shifting: on AVR an int is 16 bits, and shifting a byte
+  // of 0x80 or more 8 places as a signed int would be undefined behaviour.
+  const uint16_t received = static_cast<uint16_t>(frame[crcAt] | (static_cast<uint16_t>(frame[crcAt + 1]) << 8));
   if (crc16(frame, crcAt) != received) return 0;  // damaged on the wire: drop it, the master retries
 
   const size_t pduLength = processPdu(model, frame + 1, crcAt - 1, response + 1);

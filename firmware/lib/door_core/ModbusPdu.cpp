@@ -18,7 +18,11 @@ namespace modbus {
 
 namespace {
 
-uint16_t readBigEndian16(const uint8_t* bytes) { return static_cast<uint16_t>((bytes[0] << 8) | bytes[1]); }
+// Widen to uint16_t before shifting: on AVR an int is 16 bits, and shifting a byte of 0x80 or more
+// 8 places as a signed int would be undefined behaviour.
+uint16_t readBigEndian16(const uint8_t* bytes) {
+  return static_cast<uint16_t>((static_cast<uint16_t>(bytes[0]) << 8) | bytes[1]);
+}
 
 void writeBigEndian16(uint8_t* out, uint16_t value) {
   out[0] = static_cast<uint8_t>(value >> 8);
