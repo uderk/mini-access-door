@@ -114,12 +114,19 @@ def _connect(host: str, port: int) -> DoorClient:
 
 
 def _target() -> str:
-    """The target of this run: "sim" (the default) or "host:port" of a device that is already running.
+    """The target of this run: "sim" (the default), "host:port" of a device that is already running,
+    or a serial port: a pyserial URL with "://" like "rfc2217://localhost:4000" (Wokwi), or a port
+    name like "COM3" or "/dev/ttyACM0" (the real Mega). Serial targets always use Modbus RTU.
 
     The one place that reads DOOR_TARGET, so the fixture, the serial-run switch and the sim_only skip
     always agree.
     """
     return os.environ.get("DOOR_TARGET", "sim")
+
+
+def _is_serial(target: str) -> bool:
+    """A serial target: a pyserial URL ("rfc2217://...") or a port name ("COM3", "/dev/ttyACM0")."""
+    return "://" in target or target.upper().startswith("COM") or target.startswith("/dev/")
 
 
 def _external_target() -> bool:
@@ -134,9 +141,15 @@ def _start_target(log_path: Path):
         log.info("started a fresh simulator on port %d", sim.port)
         client = _connect("127.0.0.1", sim.port)
         return client, sim.stop
-    host, port = target.rsplit(":", 1)
-    log.info("using the device at %s:%s", host, port)
-    client = _connect(host, int(port))
+    if _is_serial(target):
+        log.info("using the device on the serial port %s (Modbus RTU)", target)
+        client = DoorClient(serial_url=target)
+        if not client.connect():
+            raise RuntimeError(f"cannot open the serial port {target}")
+    else:
+        host, port = target.rsplit(":", 1)
+        log.info("using the device at %s:%s", host, port)
+        client = _connect(host, int(port))
     reset_running_device(client)  # a fresh device for this test, like a new simulator
     return client, lambda: None
 

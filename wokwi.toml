@@ -1,0 +1,10 @@
+# Wokwi simulation of the Arduino Mega (Stage B). In VS Code: F1 -> "Wokwi: Start Simulator".
+# Build the firmware first:  cd firmware && pio run -e wokwi
+[wokwi]
+version = 1
+firmware = "firmware/.pio/build/wokwi/firmware.hex"
+elf = "firmware/.pio/build/wokwi/firmware.elf"
+# The Mega's serial port (Modbus RTU, 9600 baud) as an RFC2217 server, so the tests on this PC can
+# reach it:  DOOR_TARGET=rfc2217://localhost:4000. Keep the simulator tab visible: Wokwi may pause
+# a simulation whose tab is hidden.
+rfc2217ServerPort = 4000

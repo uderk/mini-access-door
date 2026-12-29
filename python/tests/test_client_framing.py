@@ -21,3 +21,10 @@ def test_unknown_framing_is_refused():
     """A framing other than TCP or RTU is refused with a clear error"""
     with pytest.raises(ValueError, match="framing must be 'tcp' or 'rtu'"):
         DoorClient(framing="ascii")
+
+
+def test_serial_client_talks_rtu_on_the_given_port():
+    """A client for a serial port, like Wokwi's, always talks Modbus RTU on that port"""
+    client = DoorClient(serial_url="rfc2217://localhost:4000")  # creating it doesn't open the port
+
+    assert (client.host, client.port, client.framing) == ("rfc2217://localhost:4000", None, "rtu")

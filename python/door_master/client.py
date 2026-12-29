@@ -13,7 +13,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 
 from pymodbus import FramerType
-from pymodbus.client import ModbusTcpClient
+from pymodbus.client import ModbusSerialClient, ModbusTcpClient
 from pymodbus.exceptions import ModbusException
 
 from . import registers
@@ -100,16 +100,41 @@ class Status:
     event_seq: int
 
 
+SERIAL_BAUD_RATE = 9600  # the Mega firmware's serial speed (src/mega/main.cpp)
+
+
 class DoorClient:
-    def __init__(self, host: str = "127.0.0.1", port: int = 5020, timeout: float = 2.0, framing: str = "tcp"):
+    def __init__(
+        self,
+        host: str = "127.0.0.1",
+        port: int = 5020,
+        timeout: float = 2.0,
+        framing: str = "tcp",
+        serial_url: str | None = None,
+    ):
         """framing: "tcp" (Modbus TCP, MBAP header) or "rtu" (Modbus RTU frames over the same TCP
-        connection: address + PDU + CRC, as on the serial line of Wokwi and the Mega)."""
+        connection: address + PDU + CRC, as on the serial line of Wokwi and the Mega).
+
+        serial_url: talk Modbus RTU over a serial port instead of TCP: a port name like "COM3", or a
+        pyserial URL like "rfc2217://localhost:4000" (Wokwi's serial port). host, port and framing are
+        then ignored; the framing is always RTU."""
         framers = {"tcp": FramerType.SOCKET, "rtu": FramerType.RTU}
         if framing not in framers:
             raise ValueError(f"framing must be 'tcp' or 'rtu', not {framing!r}")
-        self._client = ModbusTcpClient(
-            host, port=port, timeout=timeout, retries=1, framer=framers[framing], trace_packet=self._trace_packet
-        )
+        if serial_url:
+            self._client = ModbusSerialClient(
+                serial_url,
+                framer=FramerType.RTU,
+                baudrate=SERIAL_BAUD_RATE,
+                timeout=timeout,
+                retries=1,
+                trace_packet=self._trace_packet,
+            )
+            host, port, framing = serial_url, None, "rtu"
+        else:
+            self._client = ModbusTcpClient(
+                host, port=port, timeout=timeout, retries=1, framer=framers[framing], trace_packet=self._trace_packet
+            )
         self._damage_frames = False  # see try_damaged_write()
         self.host, self.port, self.framing = host, port, framing  # where the device is, and how it talks
         self._depth = 0  # > 0 while inside another logged action: log details at DEBUG only
