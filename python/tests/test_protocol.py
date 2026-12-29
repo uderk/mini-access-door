@@ -127,14 +127,13 @@ def test_damaged_rtu_frame_is_ignored(raw_door, framing):
     """Over a serial-style link, a damaged message gets no answer and changes nothing"""
     if framing != "rtu":
         pytest.skip("RTU framing only (DOOR_FRAMING=rtu)")
-    # PIN slot 0 (holding register 10) = 1234 from unit 1: a normal register, so this works on every
-    # RTU target, not only where the test hooks are on. Valid CRC: 2B 55 (pymodbus); damaged: 2B 54.
-    valid = bytes.fromhex("01 06 00 0A 04 D2 2B 55")
-    damaged = bytes.fromhex("01 06 00 0A 04 D2 2B 54")
+    # PIN slot 0 is a normal register, so this works on every RTU target, not only where the test
+    # hooks are on. The client damages the frame's CRC on the way (pymodbus trace_packet hook).
+    pin_slot_0 = registers.HOLDING_REG_PIN_BASE
     assert raw_door.get_pin(0) is None  # before
 
-    assert raw_door.exchange_raw(damaged, reply_length=len(valid)) == b""  # no answer (waits the timeout)
+    assert not raw_door.try_damaged_write(pin_slot_0, 1234)  # no answer (waits the timeout)
     assert raw_door.get_pin(0) is None  # not executed
 
-    assert raw_door.exchange_raw(valid, reply_length=len(valid)) == valid  # answered: the echo
+    raw_door.write_register(pin_slot_0, 1234)  # the same write, undamaged, on the same connection
     assert raw_door.get_pin(0) == 1234  # executed

@@ -14,6 +14,7 @@ from dataclasses import dataclass
 
 from pymodbus import FramerType
 from pymodbus.client import ModbusTcpClient
+from pymodbus.exceptions import ModbusException
 
 from . import registers
 
@@ -106,7 +107,10 @@ class DoorClient:
         framers = {"tcp": FramerType.SOCKET, "rtu": FramerType.RTU}
         if framing not in framers:
             raise ValueError(f"framing must be 'tcp' or 'rtu', not {framing!r}")
-        self._client = ModbusTcpClient(host, port=port, timeout=timeout, retries=1, framer=framers[framing])
+        self._client = ModbusTcpClient(
+            host, port=port, timeout=timeout, retries=1, framer=framers[framing], trace_packet=self._trace_packet
+        )
+        self._damage_frames = False  # see try_damaged_write()
         self.host, self.port, self.framing = host, port, framing  # where the device is, and how it talks
         self._depth = 0  # > 0 while inside another logged action: log details at DEBUG only
 
@@ -285,14 +289,28 @@ class DoorClient:
         with self._quiet():
             self.write_register(registers.HOLDING_REG_SIM_DOOR_SENSOR, 1 if open_ else 0)
 
-    def exchange_raw(self, frame: bytes, reply_length: int) -> bytes:
-        """Sends raw bytes over the existing connection and returns the reply: up to reply_length
-        bytes, or b"" if nothing comes within the timeout. For protocol tests that need a frame pymodbus
-        won't build, like one with a damaged CRC. Uses the same connection, because a serial bridge
-        or Wokwi's serial port may take only one client."""
-        self._log("raw frame: %s", frame.hex(" "))
-        self._client.send(frame)
-        return self._client.recv(reply_length)
+    def _trace_packet(self, sending: bool, data: bytes) -> bytes:
+        """pymodbus calls this with every frame it sends or receives, and sends what it returns."""
+        if sending and self._damage_frames:
+            return data[:-1] + bytes([data[-1] ^ 0x01])  # flip one bit of the last byte: the CRC in RTU
+        return data
+
+    def try_damaged_write(self, address: int, value: int) -> bool:
+        """Writes a holding register, but damages the last byte of every frame on the way (the CRC
+        in RTU, so the frame no longer matches it), retries included. Returns True if the device
+        answered. A device must ignore a damaged frame, so this should return False after the timeout.
+        Uses the normal connection and pymodbus's documented trace_packet hook, so it works on any
+        target, also one that takes only one client (a serial bridge, Wokwi's serial port)."""
+        self._log("write holding register %d = %d with a damaged frame", address, value)
+        self._damage_frames = True
+        try:
+            with self._quiet():
+                self.write_register(address, value)
+            return True
+        except (DoorError, ModbusException):
+            return False
+        finally:
+            self._damage_frames = False
 
     def factory_reset(self) -> None:
         """Puts the device back into its factory state (test hook): no PINs, default settings,
