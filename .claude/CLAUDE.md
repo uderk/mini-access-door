@@ -109,6 +109,6 @@ All of them are must-rules.
 - The exercises in `docs/learning-notes.md` are mine to solve. Don't fix the bugs they describe (e.g. A1, missing keypad entry timeout) unless I ask; give hints if I ask for help.
 - Ask before larger design changes. Commit only when I ask.
 - For a bug fix, push the test first and let CI go red, then push the fix: the PR's check history shows the test catches the bug.
-- Never push to `main`. Create branches and push them to the remote yourself.
+- Never push to `main`. Ask before creating a branch; once agreed, commit and push to it yourself.
 - I open the pull requests. Create a PR only when I explicitly ask for it; otherwise push the branch and give me the link to open one.
 
