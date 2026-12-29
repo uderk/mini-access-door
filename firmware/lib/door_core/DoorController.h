@@ -117,7 +117,8 @@ class DoorController {
   uint16_t eventSeq_ = 0;
 };
 
-// Names of states and event codes, as in docs/register-map.md and the Python enums (registers.py).
+// Names of states and event codes, as in the Python enums (registers.py); event names also match
+// docs/register-map.md. test_register_map_sync.py checks them against registers.py.
 // Used by the simulator console and by the C++ tests, so a failure reads
 // "Expected 'ACCESS_GRANTED' Was 'ACCESS_DENIED'" instead of "Expected 2 Was 3".
 const char* stateName(State state);

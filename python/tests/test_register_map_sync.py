@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import re
+from collections import Counter
 from enum import IntEnum
 from pathlib import Path
 
@@ -22,6 +23,7 @@ log = logging.getLogger("door")
 DOOR_CORE = Path(__file__).resolve().parents[2] / "firmware" / "lib" / "door_core"
 REGISTER_MAP_H = DOOR_CORE / "RegisterMap.h"
 DOOR_CONTROLLER_H = DOOR_CORE / "DoorController.h"
+DOOR_CONTROLLER_CPP = DOOR_CORE / "DoorController.cpp"
 
 REGISTER_PREFIXES = ("DISCRETE_INPUT_", "COIL_", "INPUT_REG_", "HOLDING_REG_")
 
@@ -39,6 +41,15 @@ CONSTANT_LINE = re.compile(
 
 # Matches one member line inside an enum, for example:  PowerUp = 1,
 ENUM_MEMBER = re.compile(r"(?P<name> \w+ ) \s* = \s* (?P<value> \d+ )", re.VERBOSE)
+
+# Matches one line of a name function, for example:  case EventCode::AccessGranted: return "ACCESS_GRANTED";
+NAME_CASE = re.compile(
+    r"""
+    case \s+ (?P<enum> \w+ ) :: (?P<member> \w+ ) \s* : \s*   # 'case EventCode::AccessGranted:'
+    return \s+ " (?P<name> [^"]* ) " \s* ;                     # 'return "ACCESS_GRANTED";'
+    """,
+    re.VERBOSE,
+)
 
 
 def _constants(header: Path) -> dict[str, int]:
@@ -80,6 +91,25 @@ def _enum(header: Path, enum_name: str) -> dict[str, int]:
     for match in ENUM_MEMBER.finditer(body):
         members[_upper_snake(match["name"])] = int(match["value"])
     return members
+
+
+def _names(function: str, enum_name: str) -> list[tuple[str, int]]:
+    """The names one firmware name function returns, each with the code it belongs to.
+
+    const char* eventName(EventCode code) {
+      case EventCode::AccessGranted: return "ACCESS_GRANTED";   ->  [("ACCESS_GRANTED", 2), ...]
+    """
+    text = DOOR_CONTROLLER_CPP.read_text()
+    start = text.find(f"const char* {function}(")
+    assert start != -1, f"{function}() not found in {DOOR_CONTROLLER_CPP.name}"
+    body = text[start : re.search(r"^}", text[start:], re.MULTILINE).start() + start]  # up to the closing '}'
+
+    codes = _enum(DOOR_CONTROLLER_H, enum_name)  # {"ACCESS_GRANTED": 2, ...}, keyed by member
+    names = []
+    for match in NAME_CASE.finditer(body):
+        assert match["enum"] == enum_name, f"{function}() has a case for {match['enum']}::{match['member']}"
+        names.append((match["name"], codes[_upper_snake(match["member"])]))
+    return names
 
 
 def _registers_in_python() -> dict[str, int]:
@@ -175,3 +205,23 @@ def test_sizes_and_special_values_match_between_firmware_and_python():
 
     assert not differences, "values out of sync:\n  " + "\n  ".join(differences)
     log.info("all %d values match", len(firmware))
+
+
+@pytest.mark.parametrize(
+    "function, enum_name, python_enum",
+    [("stateName", "State", registers.State), ("eventName", "EventCode", registers.EventCode)],
+    ids=["state names", "event names"],
+)
+def test_names_match_between_firmware_and_python(function: str, enum_name: str, python_enum: type[IntEnum]):
+    """The firmware calls each state and event by the same name as the Python client"""
+    names = _names(function, enum_name)
+    log.info("comparing %d names", len(names))
+
+    firmware = dict(names)
+    python = {member.name: member.value for member in python_enum}
+    differences = _differences(firmware, python)
+    counts = Counter(name for name, _ in names)
+    differences += [f"{name}: returned for {count} codes" for name, count in sorted(counts.items()) if count > 1]
+
+    assert not differences, "names out of sync:\n  " + "\n  ".join(differences)
+    log.info("all %d names match", len(firmware))
