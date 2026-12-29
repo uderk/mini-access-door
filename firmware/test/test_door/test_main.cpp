@@ -2,6 +2,8 @@
 // so "wait 5 seconds" takes no real time and every run gives the same result.
 #include <unity.h>
 
+#include "../run_selected.h"
+
 #include "DoorController.h"
 
 using namespace door;
@@ -186,23 +188,25 @@ void test_event_seq_wraps_to_one_skipping_zero() {
   TEST_ASSERT_EQUAL_UINT16(65535, door.eventSlot(65535 % kEventWindow).seq);
 }
 
-int main() {
+int main(int argc, char** argv) {
+  selectTestFromArgs(argc, argv);
   UNITY_BEGIN();
-  RUN_TEST(test_starts_locked_with_power_up_event);
-  RUN_TEST(test_correct_pin_unlocks_and_relocks_after_unlock_time);
-  RUN_TEST(test_pin_with_leading_zero);
-  RUN_TEST(test_too_short_and_too_long_entries_are_denied);
-  RUN_TEST(test_star_clears_entry);
-  RUN_TEST(test_empty_slot_never_matches);
-  RUN_TEST(test_lockout_after_threshold_and_recovery);
-  RUN_TEST(test_success_resets_failed_attempts);
-  RUN_TEST(test_remote_unlock_overrides_lockout);
-  RUN_TEST(test_door_forced_open_when_opened_while_locked);
-  RUN_TEST(test_no_forced_open_event_when_opened_while_unlocked);
-  RUN_TEST(test_held_open_reported_once);
-  RUN_TEST(test_config_validation);
-  RUN_TEST(test_event_window_keeps_newest_events);
-  RUN_TEST(test_timers_survive_millis_wraparound);
-  RUN_TEST(test_event_seq_wraps_to_one_skipping_zero);
+  RUN_SELECTED(test_starts_locked_with_power_up_event);
+  RUN_SELECTED(test_correct_pin_unlocks_and_relocks_after_unlock_time);
+  RUN_SELECTED(test_pin_with_leading_zero);
+  RUN_SELECTED(test_too_short_and_too_long_entries_are_denied);
+  RUN_SELECTED(test_star_clears_entry);
+  RUN_SELECTED(test_empty_slot_never_matches);
+  RUN_SELECTED(test_lockout_after_threshold_and_recovery);
+  RUN_SELECTED(test_success_resets_failed_attempts);
+  RUN_SELECTED(test_remote_unlock_overrides_lockout);
+  RUN_SELECTED(test_door_forced_open_when_opened_while_locked);
+  RUN_SELECTED(test_no_forced_open_event_when_opened_while_unlocked);
+  RUN_SELECTED(test_held_open_reported_once);
+  RUN_SELECTED(test_config_validation);
+  RUN_SELECTED(test_event_window_keeps_newest_events);
+  RUN_SELECTED(test_timers_survive_millis_wraparound);
+  RUN_SELECTED(test_event_seq_wraps_to_one_skipping_zero);
+  reportIfSelectedTestMissing();
   return UNITY_END();
 }

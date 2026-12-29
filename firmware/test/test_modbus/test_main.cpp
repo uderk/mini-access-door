@@ -1,6 +1,8 @@
 // Unit tests for the Modbus PDU layer and the register map, without any network.
 #include <unity.h>
 
+#include "../run_selected.h"
+
 #include "DoorController.h"
 #include "DoorModbusMap.h"
 #include "ModbusPdu.h"
@@ -129,21 +131,23 @@ void test_remote_unlock_coil() {
   TEST_ASSERT_EQUAL(State::Unlocked, gController->state());
 }
 
-int main() {
+int main(int argc, char** argv) {
+  selectTestFromArgs(argc, argv);
   UNITY_BEGIN();
-  RUN_TEST(test_read_firmware_version);
-  RUN_TEST(test_unknown_function_code);
-  RUN_TEST(test_unmapped_address);
-  RUN_TEST(test_read_spanning_a_gap_fails);
-  RUN_TEST(test_quantity_zero_is_illegal_value);
-  RUN_TEST(test_truncated_request_is_illegal_value);
-  RUN_TEST(test_write_pin_and_read_back);
-  RUN_TEST(test_out_of_range_config_is_rejected);
-  RUN_TEST(test_write_multiple_registers);
-  RUN_TEST(test_write_multiple_is_not_atomic);
-  RUN_TEST(test_keypad_hook_unlocks);
-  RUN_TEST(test_sim_hooks_hidden_on_real_hardware);
-  RUN_TEST(test_coil_value_must_be_ff00_or_0000);
-  RUN_TEST(test_remote_unlock_coil);
+  RUN_SELECTED(test_read_firmware_version);
+  RUN_SELECTED(test_unknown_function_code);
+  RUN_SELECTED(test_unmapped_address);
+  RUN_SELECTED(test_read_spanning_a_gap_fails);
+  RUN_SELECTED(test_quantity_zero_is_illegal_value);
+  RUN_SELECTED(test_truncated_request_is_illegal_value);
+  RUN_SELECTED(test_write_pin_and_read_back);
+  RUN_SELECTED(test_out_of_range_config_is_rejected);
+  RUN_SELECTED(test_write_multiple_registers);
+  RUN_SELECTED(test_write_multiple_is_not_atomic);
+  RUN_SELECTED(test_keypad_hook_unlocks);
+  RUN_SELECTED(test_sim_hooks_hidden_on_real_hardware);
+  RUN_SELECTED(test_coil_value_must_be_ff00_or_0000);
+  RUN_SELECTED(test_remote_unlock_coil);
+  reportIfSelectedTestMissing();
   return UNITY_END();
 }
