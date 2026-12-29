@@ -63,6 +63,13 @@ void printEventData(const door::Event& event) {
 
 // Prints events that appeared since the last call.
 void printNewEvents(const door::DoorController& door, uint16_t& lastPrinted) {
+  // A factory reset (test hook) starts the event log again at #1 with POWER_UP. Without this check the
+  // loop below would walk all the way round to #1 and report ~65,000 events as lost. (A normal wrap
+  // from #65535 to #1 never brings back POWER_UP: that is only logged when a controller is created.)
+  if (lastPrinted > 1 && door.eventSeq() == 1 && door.eventSlot(1).code == door::EventCode::PowerUp) {
+    std::printf("--- factory reset: the event log starts again ---\n");
+    lastPrinted = 0;
+  }
   while (lastPrinted != door.eventSeq()) {
     uint16_t next = static_cast<uint16_t>(lastPrinted + 1);
     // cppcheck thinks next > 0 here, but 65535 + 1 wraps to 0 in the cast; seq 0 is never used.

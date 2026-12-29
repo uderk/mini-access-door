@@ -92,6 +92,10 @@ class DoorController {
 
   // ---- Event log ----------------------------------------------------------
   uint16_t eventSeq() const { return eventSeq_; }  // seq of the newest event
+  // Back to the state right after construction: factory settings, no PINs, a fresh event log.
+  // Used by the factory-reset test hook.
+  void reset(uint32_t nowMs);
+
   // The event with sequence number s is stored in slot (s % kEventWindow).
   Event eventSlot(uint8_t slot) const;
 

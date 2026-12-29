@@ -141,10 +141,10 @@ void test_remote_unlock_coil() {
 }
 
 void test_factory_reset_hook_restores_power_on_state() {
-  // A used device: a PIN, a changed setting, a lockout, a half-typed entry, several events.
+  // A used device: a PIN, a changed setting, a lockout, several events.
   gController->setPin(0, 1234, now);
   gController->setConfig(ConfigField::UnlockTimeS, 2, now);
-  for (const char* key = "1111#1111#1111#12"; *key; ++key) gController->keypad(*key, now);
+  for (const char* key = "1111#1111#1111#"; *key; ++key) gController->keypad(*key, now);
   TEST_ASSERT_STATE(State::LockedOut, gController->state());  // before
 
   const uint8_t reset[] = {0x06, 0x00, 0x66, 0x00, 0x01};  // holding register 102 = 1
@@ -158,10 +158,24 @@ void test_factory_reset_hook_restores_power_on_state() {
   TEST_ASSERT_EQUAL_UINT16(1, gController->eventSeq());  // a fresh event log: only POWER_UP
   TEST_ASSERT_EVENT(EventCode::PowerUp, gController->eventSlot(1).code);
 
-  // The half-typed "12" is gone too: a new PIN works straight away.
+  const uint8_t read[] = {0x03, 0x00, 0x66, 0x00, 0x01};  // holding register 102 reads 0
+  const uint8_t readsZero[] = {0x03, 0x02, 0x00, 0x00};       // function code, byte count, value
+  TEST_ASSERT_EQUAL(4, call(read, sizeof(read)));
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(readsZero, gResponse, 4);
+}
+
+void test_factory_reset_hook_clears_a_half_typed_entry() {
+  // No lockout here, so only a surviving entry could explain the door opening.
   gController->setPin(0, 1234, now);
-  for (const char* key = "1234#"; *key; ++key) gController->keypad(*key, now);
-  TEST_ASSERT_STATE(State::Unlocked, gController->state());
+  for (const char* key = "12"; *key; ++key) gController->keypad(*key, now);
+
+  const uint8_t reset[] = {0x06, 0x00, 0x66, 0x00, 0x01};
+  TEST_ASSERT_EQUAL(5, call(reset, sizeof(reset)));
+
+  gController->setPin(0, 1234, now);
+  for (const char* key = "34#"; *key; ++key) gController->keypad(*key, now);
+  TEST_ASSERT_EVENT(EventCode::AccessDenied, gController->eventSlot(gController->eventSeq() % kEventWindow).code);
+  TEST_ASSERT_STATE(State::Locked, gController->state());  // "12" + "34" would have opened
 }
 
 void test_factory_reset_hook_accepts_only_1() {
@@ -204,6 +218,7 @@ int main(int argc, char** argv) {
   RUN_SELECTED(test_coil_value_must_be_ff00_or_0000);
   RUN_SELECTED(test_remote_unlock_coil);
   RUN_SELECTED(test_factory_reset_hook_restores_power_on_state);
+  RUN_SELECTED(test_factory_reset_hook_clears_a_half_typed_entry);
   RUN_SELECTED(test_factory_reset_hook_accepts_only_1);
   RUN_SELECTED(test_factory_reset_hook_hidden_on_real_hardware);
   reportIfSelectedTestMissing();

@@ -279,8 +279,8 @@ class DoorClient:
             self.write_register(registers.HOLDING_REG_SIM_DOOR_SENSOR, 1 if open_ else 0)
 
     def factory_reset(self) -> None:
-        """Puts the device back into its power-on state (test hook): no PINs, default settings,
-        a fresh event log. For targets that keep running between tests, like Wokwi."""
+        """Puts the device back into its factory state (test hook): no PINs, default settings,
+        a fresh event log (the uptime keeps counting). For targets that keep running between tests, like Wokwi."""
         self._log("factory reset (test hook)")
         with self._quiet():
             self.write_register(registers.HOLDING_REG_SIM_FACTORY_RESET, 1)

@@ -353,7 +353,7 @@ ours:    (int32_t)(200 - 4 294 967 000) = +496 &gt;= 0   → true</code></pre>
       <tr><td class="mono">Holding registers 10–17</td><td>PIN slot 0–7</td><td>0–9999; write <span class="mono">0xFFFF</span> to clear</td></tr>
       <tr><td class="mono">Holding register 100</td><td>SIM_KEYPAD</td><td>simulator only: write an ASCII key; reads 0</td></tr>
       <tr><td class="mono">Holding register 101</td><td>SIM_DOOR_SENSOR</td><td>simulator only: 0 closed, 1 open</td></tr>
-      <tr><td class="mono">Holding register 102</td><td>SIM_FACTORY_RESET</td><td>simulator only: write 1 = back to the power-on state; reads 0</td></tr>
+      <tr><td class="mono">Holding register 102</td><td>SIM_FACTORY_RESET</td><td>simulator only: write 1 = back to the factory state (uptime keeps counting); reads 0</td></tr>
     </tbody>
   </table></div>
 </section>

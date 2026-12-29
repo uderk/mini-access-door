@@ -4,7 +4,7 @@ Target selection (environment variable DOOR_TARGET):
     unset / "sim"   start the C++ simulator (default, Stage A)
     "host:port"     use a device that is already running (Wokwi in Stage B,
                     a TCP gateway to the real Mega in Stage C). Before each
-                    test it is put back into its power-on state through the
+                    test it is put back into its factory state through the
                     factory-reset test hook, so every test still starts fresh.
 
 The same tests should run against every target. Where they don't, we have
@@ -27,7 +27,7 @@ from pathlib import Path
 
 import pytest
 
-from door_master import DoorClient, State
+from door_master import DoorClient, DoorError, State, registers
 
 try:
     import pytest_html
@@ -122,8 +122,22 @@ def _start_target(log_path: Path):
     host, port = target.rsplit(":", 1)
     log.info("using the device at %s:%s", host, port)
     client = _connect(host, int(port))
-    client.factory_reset()  # a fresh device for this test, like a new simulator
+    _reset_running_device(client)  # a fresh device for this test, like a new simulator
     return client, lambda: None
+
+
+def _reset_running_device(client) -> None:
+    """Factory reset through the test hook. A target without the hook gets a clear error."""
+    try:
+        client.factory_reset()
+    except DoorError as error:
+        if error.exception_code == registers.ModbusExceptionCode.ILLEGAL_DATA_ADDRESS:
+            pytest.fail(
+                "this target has no factory-reset test hook (real hardware answers exception 02), "
+                "so tests can't get a fresh device; the Stage C reset (a reboot over DTR) is not built yet",
+                pytrace=False,
+            )
+        raise
 
 
 @pytest.fixture
