@@ -121,3 +121,19 @@ def test_factory_reset_brings_back_a_new_device(raw_door):
     assert raw_door.get_config() == factory_settings
     assert raw_door.status().event_seq == 1  # a fresh event log: only the power-up
     assert raw_door.latest_event().code == EventCode.POWER_UP
+
+
+def test_damaged_rtu_frame_is_ignored(raw_door, framing):
+    """Over a serial-style link, a damaged message gets no answer and changes nothing"""
+    if framing != "rtu":
+        pytest.skip("RTU framing only (DOOR_FRAMING=rtu)")
+    # PIN slot 0 is a normal register, so this works on every RTU target, not only where the test
+    # hooks are on. The client damages the frame's CRC on the way (pymodbus trace_packet hook).
+    pin_slot_0 = registers.HOLDING_REG_PIN_BASE
+    assert raw_door.get_pin(0) is None  # before
+
+    assert not raw_door.try_damaged_write(pin_slot_0, 1234)  # no answer (waits the timeout)
+    assert raw_door.get_pin(0) is None  # not executed
+
+    raw_door.write_register(pin_slot_0, 1234)  # the same write, undamaged, on the same connection
+    assert raw_door.get_pin(0) == 1234  # executed

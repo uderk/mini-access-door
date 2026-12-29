@@ -25,6 +25,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="door_master", description="Mini access door Modbus master")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=5020)
+    parser.add_argument("--framing", choices=["tcp", "rtu"], default="tcp", help="rtu: the simulator runs with --rtu")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("status", help="show state, LEDs and config")
@@ -45,7 +46,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        with DoorClient(args.host, args.port) as door_:
+        with DoorClient(args.host, args.port, framing=args.framing) as door_:
             return run(args, door_)
     except DoorError as error:
         print(f"error: {error}", file=sys.stderr)
