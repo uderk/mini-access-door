@@ -7,6 +7,7 @@
 #pragma once
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unity.h>
 
@@ -27,9 +28,13 @@ bool isSelected(const char* testName) {
 }
 
 // Call before UNITY_END(): a mistyped name would otherwise look like a run with no failures.
+// Exits with code 2 as well as printing, because the VS Code debugger may not show the program's
+// output, but it always shows the exit code ("has exited with code 2").
 void reportIfSelectedTestMissing() {
   if (gSelectedTest != nullptr && !gSelectedTestFound) {
     printf("\nNo test named '%s' in this file. Check the name, and that main() runs it.\n", gSelectedTest);
+    fflush(stdout);
+    exit(2);
   }
 }
 
