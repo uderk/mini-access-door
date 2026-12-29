@@ -163,7 +163,7 @@ void test_held_open_reported_once() {
   door.setDoorOpen(true, now);
   now += 9999;  // 1 ms before the default held-open time of 10 s
   door.tick(now);
-  TEST_ASSERT_NOT_EQUAL(EventCode::DoorHeldOpen, latest(door).code);
+  TEST_ASSERT_NOT_EVENT(EventCode::DoorHeldOpen, latest(door).code);
   now += 1;  // held open for 10 s
   door.tick(now);
   // Relock (5 s) happened earlier; the newest event is the held-open alarm.
