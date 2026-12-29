@@ -2,10 +2,13 @@
 
 Target selection (environment variable DOOR_TARGET):
     unset / "sim"   start the C++ simulator (default, Stage A)
-    "host:port"     use a device that is already running (Wokwi in Stage B,
-                    a TCP gateway to the real Mega in Stage C). Before each
-                    test it is put back into its factory state through the
-                    factory-reset test hook, so every test still starts fresh.
+    "host:port"     use a device that is already running, over TCP (a second
+                    simulator, or a TCP gateway to the real Mega)
+    a serial port   use a device on a serial port, always with Modbus RTU:
+                    "rfc2217://localhost:4000" (Wokwi in Stage B), "COM3" or
+                    "/dev/ttyACM0" (the real Mega in Stage C)
+    A running device is put back into its factory state through the
+    factory-reset test hook before each test, so every test still starts fresh.
 
 Framing (environment variable DOOR_FRAMING):
     unset / "tcp"   Modbus TCP (default)
@@ -32,6 +35,7 @@ from pathlib import Path
 
 import pytest
 from fresh_device import reset_running_device
+from targets import is_serial_target
 
 from door_master import DoorClient, State
 
@@ -114,7 +118,9 @@ def _connect(host: str, port: int) -> DoorClient:
 
 
 def _target() -> str:
-    """The target of this run: "sim" (the default) or "host:port" of a device that is already running.
+    """The target of this run: "sim" (the default), "host:port" of a device that is already running,
+    or a serial port: a pyserial URL with "://" like "rfc2217://localhost:4000" (Wokwi), or a port
+    name like "COM3" or "/dev/ttyACM0" (the real Mega). Serial targets always use Modbus RTU.
 
     The one place that reads DOOR_TARGET, so the fixture, the serial-run switch and the sim_only skip
     always agree.
@@ -134,9 +140,15 @@ def _start_target(log_path: Path):
         log.info("started a fresh simulator on port %d", sim.port)
         client = _connect("127.0.0.1", sim.port)
         return client, sim.stop
-    host, port = target.rsplit(":", 1)
-    log.info("using the device at %s:%s", host, port)
-    client = _connect(host, int(port))
+    if is_serial_target(target):
+        log.info("using the device on the serial port %s (Modbus RTU)", target)
+        client = DoorClient(serial_url=target)
+        if not client.connect():
+            raise RuntimeError(f"cannot open the serial port {target}")
+    else:
+        host, port = target.rsplit(":", 1)
+        log.info("using the device at %s:%s", host, port)
+        client = _connect(host, int(port))
     reset_running_device(client)  # a fresh device for this test, like a new simulator
     return client, lambda: None
 
@@ -154,8 +166,8 @@ def raw_door(request, tmp_path):
 
 @pytest.fixture
 def framing() -> str:
-    """The Modbus framing of this run, "tcp" or "rtu" (DOOR_FRAMING)."""
-    return _framing()
+    """The Modbus framing of this run, "tcp" or "rtu": DOOR_FRAMING, and always "rtu" on a serial port."""
+    return "rtu" if is_serial_target(_target()) else _framing()
 
 
 @pytest.fixture
@@ -221,7 +233,8 @@ def pytest_cmdline_main(config):
 
 
 def pytest_report_header(config):
-    lines = [f"DOOR_FRAMING={_framing()}"]
+    serial = is_serial_target(_target())
+    lines = ["Modbus RTU over a serial port" if serial else f"DOOR_FRAMING={_framing()}"]
     if _external_target():
         lines.append(f"DOOR_TARGET={_target()}: a running device, so tests run one at a time")
     return lines

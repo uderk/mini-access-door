@@ -25,6 +25,8 @@ cd firmware && cppcheck --std=c++11 --enable=warning,style,performance,portabili
   `-n 0` is also the way to run serially for a debugger.
 - Modbus RTU instead of TCP: `DOOR_FRAMING=rtu` (the simulator then runs with `--rtu`: RTU frames over
   TCP, the framing of Wokwi and the Mega). CI runs the system tests with both.
+- Wokwi (Stage B): build with `cd firmware && pio run -e wokwi`, start the simulation in VS Code
+  (F1 "Wokwi: Start Simulator", keep its tab visible), then `DOOR_TARGET=rfc2217://localhost:4000`.
 - Run against another device: `DOOR_TARGET=host:port`. Tests marked `sim_only` are skipped there, and
   tests run one at a time (conftest.py switches parallel runs off: it is one door).
 

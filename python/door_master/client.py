@@ -12,8 +12,9 @@ from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass
 
+import serial
 from pymodbus import FramerType
-from pymodbus.client import ModbusTcpClient
+from pymodbus.client import ModbusSerialClient, ModbusTcpClient
 from pymodbus.exceptions import ModbusException
 
 from . import registers
@@ -100,16 +101,73 @@ class Status:
     event_seq: int
 
 
+SERIAL_BAUD_RATE = 9600  # the Mega firmware's serial speed (src/mega/main.cpp)
+
+
+class _SerialClient(ModbusSerialClient):
+    """pymodbus's serial client, able to open rfc2217:// URLs (Wokwi's serial port).
+
+    pymodbus opens every serial port with write_timeout (and exclusive=True). pyserial's rfc2217
+    driver doesn't support write_timeout and raises NotImplementedError, so connect() always failed.
+    For rfc2217:// URLs this connect() opens the port like pymodbus does, without those two options;
+    real ports (COM3, /dev/ttyACM0) keep pymodbus's own connect(). It sets pymodbus's attributes
+    (socket, comm_params, inter_byte_timeout), so recheck it after a pymodbus upgrade:
+    test_client_framing.py covers it.
+    """
+
+    def connect(self) -> bool:
+        if not str(self.comm_params.host).startswith("rfc2217://"):
+            return super().connect()
+        if self.socket:
+            return True
+        try:
+            self.socket = serial.serial_for_url(
+                self.comm_params.host,
+                timeout=self.comm_params.timeout_connect,
+                bytesize=self.comm_params.bytesize,
+                stopbits=self.comm_params.stopbits,
+                baudrate=self.comm_params.baudrate,
+                parity=self.comm_params.parity,
+            )
+            self.socket.inter_byte_timeout = self.inter_byte_timeout
+        except Exception as error:  # noqa: BLE001  like pymodbus: pyserial raises undocumented exceptions
+            log.error("cannot open %s: %s", self.comm_params.host, error)
+            self.close()
+        return self.socket is not None
+
+
 class DoorClient:
-    def __init__(self, host: str = "127.0.0.1", port: int = 5020, timeout: float = 2.0, framing: str = "tcp"):
+    def __init__(
+        self,
+        host: str = "127.0.0.1",
+        port: int = 5020,
+        timeout: float = 2.0,
+        framing: str = "tcp",
+        serial_url: str | None = None,
+    ):
         """framing: "tcp" (Modbus TCP, MBAP header) or "rtu" (Modbus RTU frames over the same TCP
-        connection: address + PDU + CRC, as on the serial line of Wokwi and the Mega)."""
+        connection: address + PDU + CRC, as on the serial line of Wokwi and the Mega).
+
+        serial_url: talk Modbus RTU over a serial port instead of TCP: a port name like "COM3", or a
+        pyserial URL like "rfc2217://localhost:4000" (Wokwi's serial port). host, port and framing are
+        then ignored; the framing is always RTU."""
         framers = {"tcp": FramerType.SOCKET, "rtu": FramerType.RTU}
         if framing not in framers:
             raise ValueError(f"framing must be 'tcp' or 'rtu', not {framing!r}")
-        self._client = ModbusTcpClient(
-            host, port=port, timeout=timeout, retries=1, framer=framers[framing], trace_packet=self._trace_packet
-        )
+        if serial_url:
+            self._client = _SerialClient(
+                serial_url,
+                framer=FramerType.RTU,
+                baudrate=SERIAL_BAUD_RATE,
+                timeout=timeout,
+                retries=1,
+                trace_packet=self._trace_packet,
+            )
+            host, port, framing = serial_url, None, "rtu"
+        else:
+            self._client = ModbusTcpClient(
+                host, port=port, timeout=timeout, retries=1, framer=framers[framing], trace_packet=self._trace_packet
+            )
         self._damage_frames = False  # see try_damaged_write()
         self.host, self.port, self.framing = host, port, framing  # where the device is, and how it talks
         self._depth = 0  # > 0 while inside another logged action: log details at DEBUG only

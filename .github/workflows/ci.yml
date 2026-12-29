@@ -87,6 +87,10 @@ jobs:
       - name: Build the Stage A simulator
         working-directory: firmware
         run: pio run -e sim
+      # The Mega builds catch AVR-only problems the PC builds can't see (16-bit int, 8 KB RAM).
+      - name: Build the Mega firmware (Wokwi with test hooks, real board without)
+        working-directory: firmware
+        run: pio run -e wokwi -e mega
       - name: Keep the simulator for the system tests
         uses: actions/upload-artifact@v5
         with:
