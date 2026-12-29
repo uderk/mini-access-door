@@ -178,6 +178,18 @@ void test_factory_reset_hook_clears_a_half_typed_entry() {
   TEST_ASSERT_STATE(State::Locked, gController->state());  // "12" + "34" would have opened
 }
 
+void test_factory_reset_hook_counts_resets() {
+  // The simulator console uses this count to notice every reset, even when several requests were
+  // served before it printed (a reset followed by a PIN write leaves the event number at 2, not 1).
+  TEST_ASSERT_EQUAL_UINT16(0, gMap->factoryResets());  // before
+  const uint8_t reset[] = {0x06, 0x00, 0x66, 0x00, 0x01};
+  const uint8_t refused[] = {0x06, 0x00, 0x66, 0x00, 0x02};
+  call(reset, sizeof(reset));
+  call(refused, sizeof(refused));  // a refused write is not a reset
+  call(reset, sizeof(reset));
+  TEST_ASSERT_EQUAL_UINT16(2, gMap->factoryResets());
+}
+
 void test_factory_reset_hook_accepts_only_1() {
   gController->setPin(0, 1234, now);
   const uint8_t zero[] = {0x06, 0x00, 0x66, 0x00, 0x00};
@@ -219,6 +231,7 @@ int main(int argc, char** argv) {
   RUN_SELECTED(test_remote_unlock_coil);
   RUN_SELECTED(test_factory_reset_hook_restores_power_on_state);
   RUN_SELECTED(test_factory_reset_hook_clears_a_half_typed_entry);
+  RUN_SELECTED(test_factory_reset_hook_counts_resets);
   RUN_SELECTED(test_factory_reset_hook_accepts_only_1);
   RUN_SELECTED(test_factory_reset_hook_hidden_on_real_hardware);
   reportIfSelectedTestMissing();

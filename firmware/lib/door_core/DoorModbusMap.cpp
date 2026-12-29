@@ -114,6 +114,7 @@ ExceptionCode DoorModbusMap::writeHolding(uint16_t address, uint16_t value) {
     if (value != 1) return ExceptionCode::IllegalDataValue;
     // The tests' "fresh device" on a target that keeps running between tests (Wokwi).
     controller_.reset(nowMs_);
+    ++factoryResets_;
     return ExceptionCode::None;
   }
   return ExceptionCode::IllegalDataAddress;

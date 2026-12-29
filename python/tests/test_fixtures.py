@@ -6,7 +6,7 @@ No device is needed: a fake client stands in for the device (rule 12).
 from __future__ import annotations
 
 import pytest
-from conftest import _reset_running_device
+from fresh_device import reset_running_device
 
 from door_master import DoorError, registers
 
@@ -28,7 +28,7 @@ def test_a_running_device_with_the_hook_is_reset():
     """A running device with the reset hook is put back into its factory state"""
     client = _FakeClient()
 
-    _reset_running_device(client)
+    reset_running_device(client)
 
     assert client.resets == 1
 
@@ -38,7 +38,7 @@ def test_a_device_without_the_reset_hook_gives_a_clear_error():
     client = _FakeClient(registers.ModbusExceptionCode.ILLEGAL_DATA_ADDRESS)
 
     with pytest.raises(pytest.fail.Exception) as failure:
-        _reset_running_device(client)
+        reset_running_device(client)
 
     assert "no factory-reset test hook" in str(failure.value)
 
@@ -48,4 +48,4 @@ def test_other_device_errors_are_not_hidden():
     client = _FakeClient(registers.ModbusExceptionCode.ILLEGAL_DATA_VALUE)
 
     with pytest.raises(DoorError):
-        _reset_running_device(client)
+        reset_running_device(client)

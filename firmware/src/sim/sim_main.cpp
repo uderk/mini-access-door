@@ -62,14 +62,22 @@ void printEventData(const door::Event& event) {
 }
 
 // Prints events that appeared since the last call.
-void printNewEvents(const door::DoorController& door, uint16_t& lastPrinted) {
-  // A factory reset (test hook) starts the event log again at #1 with POWER_UP. Without this check the
-  // loop below would walk all the way round to #1 and report ~65,000 events as lost. (A normal wrap
-  // from #65535 to #1 never brings back POWER_UP: that is only logged when a controller is created.)
-  if (lastPrinted > 1 && door.eventSeq() == 1 && door.eventSlot(1).code == door::EventCode::PowerUp) {
+// What the console has printed so far.
+struct ConsoleState {
+  uint16_t lastPrinted = 0;    // the last event number printed
+  uint16_t factoryResets = 0;  // the map's factory-reset count when we last looked
+};
+
+void printNewEvents(const door::DoorController& door, const door::DoorModbusMap& map, ConsoleState& console) {
+  // A factory reset (test hook) starts the event log again at #1. Without this the loop below would
+  // walk all the way round from the last printed number and report ~65,000 events as lost. The map
+  // counts resets, so this works however many requests were served since the last print.
+  if (map.factoryResets() != console.factoryResets) {
+    console.factoryResets = map.factoryResets();
     std::printf("--- factory reset: the event log starts again ---\n");
-    lastPrinted = 0;
+    console.lastPrinted = 0;
   }
+  uint16_t& lastPrinted = console.lastPrinted;
   while (lastPrinted != door.eventSeq()) {
     uint16_t next = static_cast<uint16_t>(lastPrinted + 1);
     // cppcheck thinks next > 0 here, but 65535 + 1 wraps to 0 in the cast; seq 0 is never used.
@@ -177,10 +185,10 @@ int main(int argc, char** argv) {
 
   door::DoorController controller(nowMs());
   door::DoorModbusMap map(controller, /*simHooks=*/true);
-  uint16_t lastPrinted = 0;
+  ConsoleState console;
 
   std::printf("Mini access door simulator listening on %s:%d (Modbus TCP)\n", host.c_str(), port);
-  if (!quiet) printNewEvents(controller, lastPrinted);
+  if (!quiet) printNewEvents(controller, map, console);
   std::fflush(stdout);
 
   std::vector<Client> clients;
@@ -229,7 +237,7 @@ int main(int argc, char** argv) {
     }
 
     controller.tick(nowMs());
-    if (!quiet) printNewEvents(controller, lastPrinted);
+    if (!quiet) printNewEvents(controller, map, console);
   }
 
   for (const Client& c : clients) closeSocket(c.sock);

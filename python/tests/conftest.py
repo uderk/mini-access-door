@@ -26,8 +26,9 @@ import time
 from pathlib import Path
 
 import pytest
+from fresh_device import reset_running_device
 
-from door_master import DoorClient, DoorError, State, registers
+from door_master import DoorClient, State
 
 try:
     import pytest_html
@@ -122,22 +123,8 @@ def _start_target(log_path: Path):
     host, port = target.rsplit(":", 1)
     log.info("using the device at %s:%s", host, port)
     client = _connect(host, int(port))
-    _reset_running_device(client)  # a fresh device for this test, like a new simulator
+    reset_running_device(client)  # a fresh device for this test, like a new simulator
     return client, lambda: None
-
-
-def _reset_running_device(client) -> None:
-    """Factory reset through the test hook. A target without the hook gets a clear error."""
-    try:
-        client.factory_reset()
-    except DoorError as error:
-        if error.exception_code == registers.ModbusExceptionCode.ILLEGAL_DATA_ADDRESS:
-            pytest.fail(
-                "this target has no factory-reset test hook (real hardware answers exception 02), "
-                "so tests can't get a fresh device; the Stage C reset (a reboot over DTR) is not built yet",
-                pytrace=False,
-            )
-        raise
 
 
 @pytest.fixture
