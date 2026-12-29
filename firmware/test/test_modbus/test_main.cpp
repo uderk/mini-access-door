@@ -1,6 +1,7 @@
 // Unit tests for the Modbus PDU layer and the register map, without any network.
 #include <unity.h>
 
+#include "../assert_names.h"
 #include "../run_selected.h"
 
 #include "DoorController.h"
@@ -128,7 +129,7 @@ void test_coil_value_must_be_ff00_or_0000() {
 void test_remote_unlock_coil() {
   const uint8_t request[] = {0x05, 0x00, 0x00, 0xFF, 0x00};
   TEST_ASSERT_EQUAL(5, call(request, sizeof(request)));
-  TEST_ASSERT_EQUAL(State::Unlocked, gController->state());
+  TEST_ASSERT_STATE(State::Unlocked, gController->state());
 }
 
 int main(int argc, char** argv) {
