@@ -31,8 +31,7 @@ This is the **ports and adapters** pattern. The logic is tested once, quickly, w
 2. **PINs are readable over Modbus.** Anyone on the network can read registers 10–17. Modbus has no authentication at all. → Phase 3 (security): threat-model this device with STRIDE.
 3. **Remote unlock ends a lockout.** Is that right? An operator override is realistic, but it is a policy decision that should be written down.
 4. **The event window holds only 8 events.** If the master polls too slowly, events are lost. The simulator console prints a warning when that happens. How would you detect it from the master side? (Hint: gaps in `seq`.)
-5. **16-bit sequence numbers wrap** after 65 535 events. `DoorClient.events(since=...)` does not handle the wrap yet.
-
+5. **16-bit sequence numbers wrap** after 65 535 events and continue at 1 (0 means "empty slot"). Solved: comparing them with `<` or `>` breaks at the wrap, so `client.py` counts the distance across the wrap instead, and `events(since=...)`, the newest event and the lost-event count all use it. `test_client_events.py` covers the wrap. Question to think about: how far apart can two sequence numbers be before "newer" becomes ambiguous?
 6. **No fresh device outside the simulator.** On the simulator, the `door` fixture starts a new process for every test, so each test starts in factory state. On Wokwi or the real Mega (`DOOR_TARGET=host:port`) it connects to a device that is already running and resets nothing: every test inherits the previous test's PINs, config, state and event log. Before Stage C the fixture needs a "reset to factory state" step for those targets (a reset command? a power cycle? restoring every register?), or the tests stop being independent there.
 
 ## 4. Exercises
