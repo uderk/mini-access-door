@@ -22,6 +22,10 @@ void type(DoorController& door, const char* keys, uint32_t now) {
 
 Event latest(const DoorController& door) { return door.eventSlot(door.eventSeq() % kEventWindow); }
 
+// Exercise A1: how long a half-typed PIN is kept after the last key press. Your fix should define
+// this in DoorController.h (door::kKeypadTimeoutMs) and the line below should then be removed.
+const uint32_t kKeypadTimeoutMs = 5000;
+
 }  // namespace
 
 void setUp() {}
@@ -74,6 +78,90 @@ void test_too_short_and_too_long_entries_are_denied() {
   type(door, "12345#", now);  // starts with the right PIN, but too long
   TEST_ASSERT_EVENT(EventCode::AccessDenied, latest(door).code);
   TEST_ASSERT_STATE(State::Locked, door.state());
+}
+
+void test_timeout_resets_entry_partialPin() {
+  uint32_t now = 0;
+  DoorController door(now);
+  door.setPin(0, 1234, now);
+  type(door, "12", now);
+  now += 6000;  // default unlock time is 5 s
+  door.tick(now);
+  now += 4000;
+  type(door, "34#", now);
+  TEST_ASSERT_EVENT(EventCode::AccessDenied, latest(door).code);
+  TEST_ASSERT_STATE(State::Locked, door.state());
+}
+
+void test_timeout_resets_entry_fullPin() {
+  uint32_t now = 0;
+  DoorController door(now);
+  door.setPin(0, 1234, now);
+  type(door, "123", now);
+  now += 6000;  // default unlock time is 5 s
+  door.tick(now);
+  now += 1000;
+  type(door, "1234#", now);
+  TEST_ASSERT_EVENT(EventCode::AccessGranted, latest(door).code);
+  TEST_ASSERT_STATE(State::Unlocked, door.state());
+}
+
+void test_slow_typist_with_short_pauses_gets_in() {
+  // The timeout counts from the last key, so a steady typist with pauses just under it still gets in,
+  // even though the whole PIN takes much longer than the timeout.
+  uint32_t now = 0;
+  DoorController door(now);
+  door.setPin(0, 1234, now);
+  for (const char* key = "1234#"; *key; ++key) {
+    now += kKeypadTimeoutMs - 1;
+    door.tick(now);
+    door.keypad(*key, now);
+  }
+  TEST_ASSERT_EVENT(EventCode::AccessGranted, latest(door).code);
+  TEST_ASSERT_STATE(State::Unlocked, door.state());
+}
+
+void test_entry_kept_until_just_before_the_timeout() {
+  uint32_t now = 0;
+  DoorController door(now);
+  door.setPin(0, 1234, now);
+  type(door, "12", now);
+  now += kKeypadTimeoutMs - 1;  // 1 ms before the timeout: "12" is still there
+  door.tick(now);
+  type(door, "34#", now);
+  TEST_ASSERT_EVENT(EventCode::AccessGranted, latest(door).code);
+  TEST_ASSERT_STATE(State::Unlocked, door.state());
+}
+
+void test_entry_cleared_at_exactly_the_timeout() {
+  uint32_t now = 0;
+  DoorController door(now);
+  door.setPin(0, 1234, now);
+  type(door, "12", now);
+  now += kKeypadTimeoutMs;  // exactly the timeout: "12" is thrown away
+  door.tick(now);
+  type(door, "34#", now);
+  TEST_ASSERT_EVENT(EventCode::AccessDenied, latest(door).code);
+  TEST_ASSERT_STATE(State::Locked, door.state());
+}
+
+void test_abandoned_entries_are_not_failed_attempts() {
+  // Nobody pressed '#', so nothing was tried: no failed attempt, no event, and no lockout even
+  // after more abandoned entries than the default lockout threshold (3).
+  uint32_t now = 0;
+  DoorController door(now);
+  door.setPin(0, 1234, now);
+  for (int person = 0; person < 4; ++person) {
+    type(door, "12", now);
+    now += kKeypadTimeoutMs;
+    door.tick(now);
+  }
+  TEST_ASSERT_EQUAL_UINT16(0, door.failedAttempts());
+  TEST_ASSERT_EVENT(EventCode::ConfigChanged, latest(door).code);  // still the setPin event
+  TEST_ASSERT_STATE(State::Locked, door.state());
+
+  type(door, "1234#", now);  // the next person gets in
+  TEST_ASSERT_STATE(State::Unlocked, door.state());
 }
 
 void test_star_clears_entry() {
@@ -253,6 +341,12 @@ int main(int argc, char** argv) {
   RUN_SELECTED(test_event_window_keeps_newest_events);
   RUN_SELECTED(test_timers_survive_millis_wraparound);
   RUN_SELECTED(test_event_seq_wraps_to_one_skipping_zero);
+  RUN_SELECTED(test_timeout_resets_entry_partialPin);
+  RUN_SELECTED(test_timeout_resets_entry_fullPin);
+  RUN_SELECTED(test_slow_typist_with_short_pauses_gets_in);
+  RUN_SELECTED(test_entry_kept_until_just_before_the_timeout);
+  RUN_SELECTED(test_entry_cleared_at_exactly_the_timeout);
+  RUN_SELECTED(test_abandoned_entries_are_not_failed_attempts);
   RUN_SELECTED(test_every_state_and_event_has_a_name);
   reportIfSelectedTestMissing();
   return UNITY_END();

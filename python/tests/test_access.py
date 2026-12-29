@@ -7,7 +7,16 @@ Each test checks the state BEFORE the action too, so it proves the action
 caused the change (and not a door that was already in the end state).
 """
 
+import logging
+import time
+
 from door_master import EventCode, State
+
+log = logging.getLogger("door")
+
+# Exercise A1: how long the keypad keeps a half-typed PIN after the last key press.
+# Matches kKeypadTimeoutMs in the C++ tests; with the fix it belongs next to the other device constants.
+KEYPAD_TIMEOUT_S = 5
 
 
 def test_correct_pin_grants_access(door):
@@ -75,6 +84,26 @@ def test_star_clears_the_entry(door):
     door.press_keys("98*1234#")
 
     assert door.state() == State.UNLOCKED
+
+
+def test_half_typed_pin_is_forgotten_after_a_pause(door):
+    """Digits left on the keypad are forgotten after a pause, so the next person can't finish someone else's PIN"""
+    door.set_pin(0, 1234)
+    before = door.status()
+    assert before.state == State.LOCKED
+    assert before.failed_attempts == 0
+
+    door.press_keys("12")  # someone starts typing and walks away
+    # The keypad timeout changes nothing visible (no event, no register), so there is nothing to
+    # wait_for: the only way is to wait it out (rule 7 exception for a device timer with no visible effect).
+    log.info("waiting %d s, longer than the keypad timeout", KEYPAD_TIMEOUT_S + 1)
+    time.sleep(KEYPAD_TIMEOUT_S + 1)
+    door.press_keys("34#")  # the next person types only the second half
+
+    after = door.status()
+    assert after.state == State.LOCKED  # "34" alone is too short: denied
+    assert after.failed_attempts == 1
+    assert door.latest_event().code == EventCode.ACCESS_DENIED
 
 
 def test_lockout_and_recovery(door):
