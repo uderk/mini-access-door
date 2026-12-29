@@ -62,8 +62,8 @@ All of them are must-rules.
 
 9. Each test creates its own preconditions, itself or through the fixtures it requests. It never relies on
    what another test did.
-10. A test passes alone and in any order. Random order (`pytest-randomly`) stays on in `pytest.ini` and CI;
-    turning it off or pinning a seed is not allowed.
+10. A test passes alone, in any order and in parallel. Random order (`pytest-randomly`) and parallel runs
+    (`pytest-xdist`, `-n 4`) stay on in `pytest.ini` and CI; turning them off or pinning a seed is not allowed.
 11. Tests share things only through fixtures (with the scope they need), never through module variables that
     a fixture or a test sets. Shared objects are read-only; one that tests change needs a reset before each
     use (see `shared_door`). Module-level constants are fine if nothing changes them. Files a test writes go
