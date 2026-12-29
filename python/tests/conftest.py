@@ -96,9 +96,22 @@ def _connect(host: str, port: int) -> DoorClient:
     return client
 
 
+def _target() -> str:
+    """The target of this run: "sim" (the default) or "host:port" of a device that is already running.
+
+    The one place that reads DOOR_TARGET, so the fixture, the serial-run switch and the sim_only skip
+    always agree.
+    """
+    return os.environ.get("DOOR_TARGET", "sim")
+
+
+def _external_target() -> bool:
+    return _target() != "sim"
+
+
 def _start_target(log_path: Path):
     """Returns (client, stop_callback)."""
-    target = os.environ.get("DOOR_TARGET", "sim")
+    target = _target()
     if target == "sim":
         sim = Simulator(log_path)
         log.info("started a fresh simulator on port %d", sim.port)
@@ -170,19 +183,21 @@ def reset_shared_door(shared_door):
 # the run switches to one worker, whatever -n says. This runs before xdist starts.
 
 
-def _external_target() -> bool:
-    return os.environ.get("DOOR_TARGET", "sim") != "sim"
-
-
 @pytest.hookimpl(tryfirst=True)
 def pytest_cmdline_main(config):
+    """One worker against a running device: it is one door.
+
+    Must stay a tryfirst pytest_cmdline_main hook: that is where xdist turns -n into workers. In
+    pytest_configure or later the workers are already planned and this has no effect.
+    test_parallel_runs.py checks it.
+    """
     if _external_target():
         config.option.numprocesses = 0
 
 
 def pytest_report_header(config):
     if _external_target():
-        return f"DOOR_TARGET={os.environ['DOOR_TARGET']}: a running device, so tests run one at a time"
+        return f"DOOR_TARGET={_target()}: a running device, so tests run one at a time"
     return None
 
 
@@ -193,7 +208,7 @@ def pytest_report_header(config):
 
 
 def pytest_collection_modifyitems(config, items):
-    target = os.environ.get("DOOR_TARGET", "sim")
+    target = _target()
     if target == "sim":
         return
     skip = pytest.mark.skip(reason=f"simulator only (DOOR_TARGET={target})")
