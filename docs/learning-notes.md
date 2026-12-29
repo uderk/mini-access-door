@@ -39,6 +39,8 @@ This is the **ports and adapters** pattern. The logic is tested once, quickly, w
 **Exercise A1: find the missing timeout (bug hunt).**
 Someone types `12` on the keypad and walks away. The next person types their correct PIN `1234#`. What happens, and why? Write a failing test first (C++ or Python), then decide how the device should behave and fix it.
 
+*Solved in PR #20.* What happened: the leftover digits were joined to the next person's keys. `12` + `34#` **opened the door** (a security bug), and the right `1234#` after `123` was denied. Decisions: the entry is thrown away 5 s after the **last digit** (`kKeypadTimeoutMs`), at exactly 5 s, in **every** state (PINs are also checked while the door is unlocked), and an abandoned entry is **not** a failed attempt. The tests came first and made CI red with exactly the predicted failures; the fix turned it green without changing them. Two guard tests (a slow typist, 1 ms before the timeout) stop a fix that clears too eagerly. The AI review found the one gap the tests missed: the first fix only worked while the door was locked.
+
 **Exercise A2: one more metamorphic relation.**
 Write a Hypothesis test for: "the order in which PINs are enrolled does not change who gets access."
 
