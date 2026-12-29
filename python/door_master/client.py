@@ -285,6 +285,15 @@ class DoorClient:
         with self._quiet():
             self.write_register(registers.HOLDING_REG_SIM_DOOR_SENSOR, 1 if open_ else 0)
 
+    def exchange_raw(self, frame: bytes, reply_length: int) -> bytes:
+        """Sends raw bytes over the existing connection and returns the reply: up to reply_length
+        bytes, or b"" if nothing comes within the timeout. For protocol tests that need a frame pymodbus
+        won't build, like one with a damaged CRC. Uses the same connection, because a serial bridge
+        or Wokwi's serial port may take only one client."""
+        self._log("raw frame: %s", frame.hex(" "))
+        self._client.send(frame)
+        return self._client.recv(reply_length)
+
     def factory_reset(self) -> None:
         """Puts the device back into its factory state (test hook): no PINs, default settings,
         a fresh event log (the uptime keeps counting). For targets that keep running between tests, like Wokwi."""

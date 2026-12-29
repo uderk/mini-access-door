@@ -1,7 +1,5 @@
 """Protocol-level tests: does the device follow the Modbus rules and its register map?"""
 
-import socket
-
 import pytest
 
 from door_master import DoorError, EventCode, registers
@@ -125,17 +123,6 @@ def test_factory_reset_brings_back_a_new_device(raw_door):
     assert raw_door.latest_event().code == EventCode.POWER_UP
 
 
-def _send_raw_frame(host: str, port: int, frame: bytes) -> bytes:
-    """Sends one frame on its own connection and returns what came back within 0.5 s (maybe nothing)."""
-    with socket.create_connection((host, port), timeout=2) as connection:
-        connection.sendall(frame)
-        connection.settimeout(0.5)
-        try:
-            return connection.recv(256)
-        except TimeoutError:
-            return b""
-
-
 def test_damaged_rtu_frame_is_ignored(raw_door, framing):
     """Over a serial-style link, a damaged message gets no answer and changes nothing"""
     if framing != "rtu":
@@ -146,8 +133,8 @@ def test_damaged_rtu_frame_is_ignored(raw_door, framing):
     damaged = bytes.fromhex("01 06 00 0A 04 D2 2B 54")
     assert raw_door.get_pin(0) is None  # before
 
-    assert _send_raw_frame(raw_door.host, raw_door.port, damaged) == b""  # no answer
+    assert raw_door.exchange_raw(damaged, reply_length=len(valid)) == b""  # no answer (waits the timeout)
     assert raw_door.get_pin(0) is None  # not executed
 
-    assert _send_raw_frame(raw_door.host, raw_door.port, valid) == valid  # answered: the echo
+    assert raw_door.exchange_raw(valid, reply_length=len(valid)) == valid  # answered: the echo
     assert raw_door.get_pin(0) == 1234  # executed

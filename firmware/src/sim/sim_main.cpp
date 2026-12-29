@@ -262,6 +262,9 @@ int main(int argc, char** argv) {
         if (received <= 0) {
           keep = false;
         } else {
+          // RTU: if the line was already silent long enough, the buffer holds a finished frame. Serve
+          // it before these new bytes, which start the next frame (as on a serial line).
+          if (rtu) serveRtuFrame(client, map);
           client.buffer.insert(client.buffer.end(), chunk, chunk + received);
           if (rtu) {
             client.lastByteMs = nowMs();
