@@ -14,7 +14,7 @@ Values out of range return exception **03 (illegal data value)**.
 | 1 | DOOR_OPEN | 1 = door sensor reports open |
 | 2 | LOCKED_OUT | 1 = keypad blocked after too many wrong PINs |
 | 3 | LED_GREEN | on while unlocked |
-| 4 | LED_RED | on while locked out |
+| 4 | LED_RED | on while locked out; a 1 s blink after a wrong PIN |
 
 ## Coils (function code 01 to read, 05 to write)
 

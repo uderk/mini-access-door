@@ -195,6 +195,57 @@ void test_abandoned_entries_are_not_failed_attempts() {
   TEST_ASSERT_STATE(State::Unlocked, door.state());
 }
 
+void test_wrong_pin_blinks_red_for_a_moment() {
+  // Feedback for the person at the keypad: the wrong PIN was seen and refused.
+  uint32_t now = 0;
+  DoorController door(now);
+  door.setPin(0, 1234, now);
+  TEST_ASSERT_FALSE(door.redLed());  // before
+  type(door, "4321#", now);
+  TEST_ASSERT_EVENT(EventCode::AccessDenied, latest(door).code);
+  TEST_ASSERT_TRUE(door.redLed());  // the blink starts
+
+  now += kWrongPinBlinkMs - 1;  // 1 ms before the blink ends
+  door.tick(now);
+  TEST_ASSERT_TRUE(door.redLed());
+  now += 1;  // the blink is over
+  door.tick(now);
+  TEST_ASSERT_FALSE(door.redLed());
+  TEST_ASSERT_STATE(State::Locked, door.state());  // a blink, not a lockout
+}
+
+void test_correct_pin_ends_the_red_blink() {
+  uint32_t now = 0;
+  DoorController door(now);
+  door.setPin(0, 1234, now);
+  type(door, "4321#", now);
+  TEST_ASSERT_TRUE(door.redLed());  // blinking
+
+  now += 100;  // the person types the right PIN straight away
+  type(door, "1234#", now);
+  TEST_ASSERT_STATE(State::Unlocked, door.state());
+  TEST_ASSERT_TRUE(door.greenLed());
+  TEST_ASSERT_FALSE(door.redLed());  // never red and green together
+}
+
+void test_lockout_keeps_red_solid_after_the_blink() {
+  // The third wrong PIN starts a lockout: red stays on for the whole lockout, not only for the blink.
+  uint32_t now = 0;
+  DoorController door(now);
+  door.setPin(0, 1234, now);
+  type(door, "1111#2222#3333#", now);
+  TEST_ASSERT_STATE(State::LockedOut, door.state());
+
+  now += kWrongPinBlinkMs + 1000;  // well after a blink would have ended
+  door.tick(now);
+  TEST_ASSERT_TRUE(door.redLed());
+
+  now += 30000;  // the default lockout time is over
+  door.tick(now);
+  TEST_ASSERT_STATE(State::Locked, door.state());
+  TEST_ASSERT_FALSE(door.redLed());
+}
+
 void test_star_clears_entry() {
   const uint32_t now = 0;
   DoorController door(now);
@@ -383,6 +434,9 @@ int main(int argc, char** argv) {
   RUN_SELECTED(test_entry_cleared_at_exactly_the_timeout);
   RUN_SELECTED(test_abandoned_entries_are_not_failed_attempts);
   RUN_SELECTED(test_every_state_and_event_has_a_name);
+  RUN_SELECTED(test_wrong_pin_blinks_red_for_a_moment);
+  RUN_SELECTED(test_correct_pin_ends_the_red_blink);
+  RUN_SELECTED(test_lockout_keeps_red_solid_after_the_blink);
   reportIfSelectedTestMissing();
   return UNITY_END();
 }

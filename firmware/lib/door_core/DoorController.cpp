@@ -50,6 +50,9 @@ void DoorController::tick(uint32_t nowMs) {
   if (reached(nowMs, keyEnteredAtMs_ + kKeypadTimeoutMs)) {
     clearEntry();
   }
+  if (wrongPinBlink_ && reached(nowMs, wrongPinBlinkUntilMs_)) {
+    wrongPinBlink_ = false;
+  }
   if (state_ == State::Unlocked && reached(nowMs, unlockDeadlineMs_)) {
     state_ = State::Locked;
     log(EventCode::Relocked, kNoData);
@@ -106,6 +109,8 @@ void DoorController::submitEntry(uint32_t nowMs) {
 
   ++failedAttempts_;
   log(EventCode::AccessDenied, kNoData);
+  wrongPinBlink_ = true;  // feedback: seen and refused (during a lockout red is solid anyway)
+  wrongPinBlinkUntilMs_ = nowMs + kWrongPinBlinkMs;
   if (failedAttempts_ >= config(ConfigField::LockoutThreshold)) {
     state_ = State::LockedOut;
     lockoutDeadlineMs_ = deadlineAfter(nowMs, ConfigField::LockoutTimeS);
@@ -123,6 +128,7 @@ void DoorController::remoteUnlock(uint32_t nowMs) {
 
 void DoorController::unlockUntil(uint32_t deadlineMs) {
   state_ = State::Unlocked;
+  wrongPinBlink_ = false;  // green now: never red and green together
   unlockDeadlineMs_ = deadlineMs;
 }
 

@@ -53,6 +53,7 @@ constexpr uint8_t kEventWindow = 8;  // how many recent events are kept
 constexpr uint8_t kPinLength = 4;
 constexpr uint16_t kMaxPin = 9999;  // the largest PIN with kPinLength digits
 constexpr uint32_t kKeypadTimeoutMs = 5000;  // a half-typed PIN is discarded after this long without a digit
+constexpr uint32_t kWrongPinBlinkMs = 1000;  // the red LED blinks this long after a wrong PIN
 // CONFIG_CHANGED event data: 0..kConfigFieldCount-1 = the config field, kPinSlotEventData + s = PIN slot s.
 constexpr uint16_t kPinSlotEventData = 0x100;
 
@@ -87,7 +88,8 @@ class DoorController {
   bool lockEngaged() const { return state_ != State::Unlocked; }
   bool doorOpen() const { return doorOpen_; }
   bool greenLed() const { return state_ == State::Unlocked; }
-  bool redLed() const { return state_ == State::LockedOut; }
+  // Red: solid during a lockout, and a short blink after a wrong PIN (feedback at the keypad).
+  bool redLed() const { return state_ == State::LockedOut || wrongPinBlink_; }
   uint16_t failedAttempts() const { return failedAttempts_; }
 
   // ---- Event log ----------------------------------------------------------
@@ -120,6 +122,10 @@ class DoorController {
   uint16_t entryValue_ = 0;
   uint8_t entryDigits_ = 0;
   uint32_t keyEnteredAtMs_ = 0;  // time of the last digit pressed; the entry timeout counts from here
+
+  // The red blink after a wrong PIN
+  bool wrongPinBlink_ = false;
+  uint32_t wrongPinBlinkUntilMs_ = 0;
 
   uint16_t pins_[kMaxUsers];
   uint16_t config_[kConfigFieldCount];
