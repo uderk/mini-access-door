@@ -39,6 +39,8 @@ const uint8_t kGreenLedPin = 8;
 const uint8_t kRedLedPin = 9;
 
 // The keypad's layout. A-D are not used by the door logic: keypad() ignores them.
+// keyLayout, rowPins and columnPins are not const on purpose: the Keypad library's constructor and
+// makeKeymap() take non-const pointers, so adding const here breaks the build.
 const uint8_t kRows = 4;
 const uint8_t kColumns = 4;
 char keyLayout[kRows][kColumns] = {
