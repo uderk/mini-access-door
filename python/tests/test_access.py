@@ -80,6 +80,24 @@ def test_wrong_pin_blinks_the_red_led(door):
     assert door.state() == State.LOCKED  # a blink, not a lockout
 
 
+def test_wrong_pin_while_the_door_is_open_keeps_the_led_green(door):
+    """A wrong PIN while the door is open is counted, but the LED stays green: never red and green together"""
+    door.set_pin(0, 1234)
+    door.enter_pin("1234")
+    before = door.status()
+    assert before.state == State.UNLOCKED  # before: open
+    assert before.led_green
+    assert not before.led_red
+
+    door.enter_pin("1111")  # the door fixture keeps the door open 1 s: these checks fit well inside
+
+    after = door.status()
+    assert after.state == State.UNLOCKED
+    assert after.failed_attempts == 1  # still counted
+    assert after.led_green
+    assert not after.led_red
+
+
 def test_pin_must_have_exactly_four_digits(door):
     """PIN must be typed as exactly 4 digits, including leading zeros"""
     door.set_pin(0, 42)  # stored as 42, typed as "0042"
