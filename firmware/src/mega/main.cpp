@@ -39,16 +39,16 @@ const uint8_t kGreenLedPin = 8;
 const uint8_t kRedLedPin = 9;
 
 // The keypad's layout. A-D are not used by the door logic: keypad() ignores them.
-const byte kRows = 4;
-const byte kColumns = 4;
+const uint8_t kRows = 4;
+const uint8_t kColumns = 4;
 char keyLayout[kRows][kColumns] = {
     {'1', '2', '3', 'A'},
     {'4', '5', '6', 'B'},
     {'7', '8', '9', 'C'},
     {'*', '0', '#', 'D'},
 };
-byte rowPins[kRows] = {22, 24, 26, 28};
-byte columnPins[kColumns] = {30, 32, 34, 36};
+uint8_t rowPins[kRows] = {22, 24, 26, 28};
+uint8_t columnPins[kColumns] = {30, 32, 34, 36};
 Keypad keypad(makeKeymap(keyLayout), rowPins, columnPins, kRows, kColumns);
 
 door::DoorController controller(0);
@@ -85,8 +85,8 @@ void setup() {
 
 void loop() {
   while (Serial.available() > 0) {
-    const int byte = Serial.read();
-    if (frameLength < sizeof(frame)) frame[frameLength++] = static_cast<uint8_t>(byte);
+    const int receivedByte = Serial.read();
+    if (frameLength < sizeof(frame)) frame[frameLength++] = static_cast<uint8_t>(receivedByte);
     else frameTooLong = true;
     lastByteMs = millis();
   }
