@@ -109,8 +109,12 @@ void DoorController::submitEntry(uint32_t nowMs) {
 
   ++failedAttempts_;
   log(EventCode::AccessDenied, kNoData);
-  wrongPinBlink_ = true;  // feedback: seen and refused (during a lockout red is solid anyway)
-  wrongPinBlinkUntilMs_ = nowMs + kWrongPinBlinkMs;
+  // Feedback: seen and refused. Not while the door is open: the LED stays green, never red and
+  // green together (and no late red after the relock). During a lockout red is solid anyway.
+  if (state_ != State::Unlocked) {
+    wrongPinBlink_ = true;
+    wrongPinBlinkUntilMs_ = nowMs + kWrongPinBlinkMs;
+  }
   if (failedAttempts_ >= config(ConfigField::LockoutThreshold)) {
     state_ = State::LockedOut;
     lockoutDeadlineMs_ = deadlineAfter(nowMs, ConfigField::LockoutTimeS);

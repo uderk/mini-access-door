@@ -228,6 +228,29 @@ void test_correct_pin_ends_the_red_blink() {
   TEST_ASSERT_FALSE(door.redLed());  // never red and green together
 }
 
+void test_wrong_pin_while_open_keeps_the_led_green() {
+  // The door is open (green) and someone types a wrong PIN: the attempt counts, but the LED stays
+  // green, never red and green together. Starting the blink here would also make red appear
+  // after the relock, if the wrong PIN came just before it.
+  uint32_t now = 0;
+  DoorController door(now);
+  door.setPin(0, 1234, now);
+  type(door, "1234#", now);
+  TEST_ASSERT_STATE(State::Unlocked, door.state());  // before: open, green
+
+  now += 1000;
+  type(door, "1111#", now);
+  TEST_ASSERT_EVENT(EventCode::AccessDenied, latest(door).code);
+  TEST_ASSERT_EQUAL_UINT16(1, door.failedAttempts());  // still counted
+  TEST_ASSERT_TRUE(door.greenLed());
+  TEST_ASSERT_FALSE(door.redLed());
+
+  now += door.config(ConfigField::UnlockTimeS) * 1000u;  // the door relocks
+  door.tick(now);
+  TEST_ASSERT_STATE(State::Locked, door.state());
+  TEST_ASSERT_FALSE(door.redLed());  // no late blink after the relock
+}
+
 void test_lockout_keeps_red_solid_after_the_blink() {
   // The third wrong PIN starts a lockout: red stays on for the whole lockout, not only for the blink.
   uint32_t now = 0;
@@ -240,7 +263,7 @@ void test_lockout_keeps_red_solid_after_the_blink() {
   door.tick(now);
   TEST_ASSERT_TRUE(door.redLed());
 
-  now += 30000;  // the default lockout time is over
+  now += door.config(ConfigField::LockoutTimeS) * 1000u;  // the lockout time is over
   door.tick(now);
   TEST_ASSERT_STATE(State::Locked, door.state());
   TEST_ASSERT_FALSE(door.redLed());
@@ -436,6 +459,7 @@ int main(int argc, char** argv) {
   RUN_SELECTED(test_every_state_and_event_has_a_name);
   RUN_SELECTED(test_wrong_pin_blinks_red_for_a_moment);
   RUN_SELECTED(test_correct_pin_ends_the_red_blink);
+  RUN_SELECTED(test_wrong_pin_while_open_keeps_the_led_green);
   RUN_SELECTED(test_lockout_keeps_red_solid_after_the_blink);
   reportIfSelectedTestMissing();
   return UNITY_END();

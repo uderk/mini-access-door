@@ -72,6 +72,8 @@ def test_wrong_pin_blinks_the_red_led(door):
 
     door.enter_pin("4321")
 
+    # The status must come back within the blink (1 s): easy on the simulator, and Wokwi answers in
+    # about 50 ms. On a slower link this check would fail although the firmware is right.
     assert door.status().led_red  # the blink
     blink_s = registers.WRONG_PIN_BLINK_MS / 1000
     door.wait_for(lambda: not door.status().led_red, timeout=blink_s + 2, what="the red LED goes off again")
