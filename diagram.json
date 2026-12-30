@@ -2,7 +2,29 @@
   "version": 1,
   "author": "mini-access-door",
   "editor": "wokwi",
-  "parts": [{ "type": "wokwi-arduino-mega", "id": "mega", "top": 0, "left": 0, "attrs": {} }],
-  "connections": [],
+  "parts": [
+    { "type": "wokwi-arduino-mega", "id": "mega", "top": 0, "left": 0, "attrs": {} },
+    { "type": "wokwi-membrane-keypad", "id": "keypad", "top": -60, "left": 520, "attrs": {} },
+    { "type": "wokwi-led", "id": "led_green", "top": -110, "left": 150, "attrs": { "color": "green", "label": "open" } },
+    { "type": "wokwi-led", "id": "led_red", "top": -110, "left": 210, "attrs": { "color": "red", "label": "locked out" } },
+    { "type": "wokwi-resistor", "id": "r_green", "top": -40, "left": 140, "rotate": 90, "attrs": { "value": "220" } },
+    { "type": "wokwi-resistor", "id": "r_red", "top": -40, "left": 200, "rotate": 90, "attrs": { "value": "220" } }
+  ],
+  "connections": [
+    ["keypad:R1", "mega:22", "orange", []],
+    ["keypad:R2", "mega:24", "orange", []],
+    ["keypad:R3", "mega:26", "orange", []],
+    ["keypad:R4", "mega:28", "orange", []],
+    ["keypad:C1", "mega:30", "purple", []],
+    ["keypad:C2", "mega:32", "purple", []],
+    ["keypad:C3", "mega:34", "purple", []],
+    ["keypad:C4", "mega:36", "purple", []],
+    ["mega:8", "r_green:2", "green", []],
+    ["r_green:1", "led_green:A", "green", []],
+    ["led_green:C", "mega:GND.1", "black", []],
+    ["mega:9", "r_red:2", "red", []],
+    ["r_red:1", "led_red:A", "red", []],
+    ["led_red:C", "mega:GND.1", "black", []]
+  ],
   "dependencies": {}
 }
