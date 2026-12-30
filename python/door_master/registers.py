@@ -40,6 +40,8 @@ MAX_USERS = 8
 MAX_PIN = 9999  # the largest PIN (kMaxPin in the firmware)
 # A half-typed PIN is discarded after this long without a digit (kKeypadTimeoutMs in the firmware).
 KEYPAD_TIMEOUT_MS = 5000
+# After a wrong PIN the red LED blinks this long (kWrongPinBlinkMs in the firmware).
+WRONG_PIN_BLINK_MS = 1000
 # CONFIG_CHANGED event data: 0..len(CONFIG_REGISTERS)-1 = the config register, PIN_SLOT_EVENT_DATA + s = PIN slot s.
 PIN_SLOT_EVENT_DATA = 0x100
 HOLDING_REG_SIM_KEYPAD = 100

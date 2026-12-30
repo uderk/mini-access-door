@@ -15,7 +15,7 @@ constexpr uint16_t DISCRETE_INPUT_LOCK_ENGAGED = 0;
 constexpr uint16_t DISCRETE_INPUT_DOOR_OPEN = 1;
 constexpr uint16_t DISCRETE_INPUT_LOCKED_OUT = 2;
 constexpr uint16_t DISCRETE_INPUT_LED_GREEN = 3;
-constexpr uint16_t DISCRETE_INPUT_LED_RED = 4;
+constexpr uint16_t DISCRETE_INPUT_LED_RED = 4;  // on while locked out; a short blink after a wrong PIN
 constexpr uint16_t DISCRETE_INPUT_COUNT = 5;        // how many discrete inputs (0..4), not an address
 
 // Coils (function code 01 to read, 05 to write)

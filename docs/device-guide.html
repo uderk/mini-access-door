@@ -335,7 +335,7 @@ ours:    (int32_t)(200 - 4 294 967 000) = +496 &gt;= 0   → true</code></pre>
       <tr><td class="mono">Discrete input 0</td><td>LOCK_ENGAGED</td><td>1 in Locked and LockedOut</td></tr>
       <tr><td class="mono">Discrete input 1</td><td>DOOR_OPEN</td><td>1 = sensor reports open</td></tr>
       <tr><td class="mono">Discrete input 2</td><td>LOCKED_OUT</td><td>1 = keypad blocked</td></tr>
-      <tr><td class="mono">Discrete inputs 3 / 4</td><td>LED_GREEN / LED_RED</td><td>green while Unlocked, red while LockedOut</td></tr>
+      <tr><td class="mono">Discrete inputs 3 / 4</td><td>LED_GREEN / LED_RED</td><td>green while Unlocked; red while LockedOut, and a 1 s blink after a wrong PIN</td></tr>
       <tr class="sub"><td colspan="3">Coils · function codes 01 / 05</td></tr>
       <tr><td class="mono">Coil 0</td><td>REMOTE_UNLOCK</td><td>write 1 = unlock once, also ends a lockout; always reads 0</td></tr>
       <tr class="sub"><td colspan="3">Input registers · function code 04 · read only</td></tr>
