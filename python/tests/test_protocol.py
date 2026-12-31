@@ -1,5 +1,8 @@
 """Protocol-level tests: does the device follow the Modbus rules and its register map?"""
 
+import socket
+import time
+
 import pytest
 
 from door_master import DoorError, EventCode, registers
@@ -137,3 +140,45 @@ def test_damaged_rtu_frame_is_ignored(raw_door, framing):
 
     raw_door.write_register(pin_slot_0, 1234)  # the same write, undamaged, on the same connection
     assert raw_door.get_pin(0) == 1234  # executed
+
+
+def _send_in_pieces(host: str, port: int, pieces: list[bytes], pause_s: float) -> bytes:
+    """Sends the pieces on a new connection with a pause between them; returns the reply (or b"")."""
+    with socket.create_connection((host, port), timeout=2) as connection:
+        for i, piece in enumerate(pieces):
+            if i:
+                # Not waiting for the device: the pause is the test's stimulus, a gap inside a frame.
+                time.sleep(pause_s)
+            connection.sendall(piece)
+        connection.settimeout(1.0)
+        try:
+            return connection.recv(256)
+        except TimeoutError:
+            return b""
+
+
+@pytest.mark.sim_only  # needs a second connection and control over the timing of single bytes
+def test_request_arriving_in_two_pieces_is_still_answered(raw_door, framing):
+    """A request that arrives in two pieces with a pause in between is still understood and answered"""
+    if framing != "rtu":
+        pytest.skip("RTU framing only (DOOR_FRAMING=rtu)")
+    # Read the firmware version (input register 0), CRC 31 CA. On Wokwi pauses inside a request
+    # reached 53 ms; 100 ms is far longer than the silence that ends a frame of unknown length.
+    request = bytes.fromhex("01 04 00 00 00 01 31 CA")
+
+    reply = _send_in_pieces(raw_door.host, raw_door.port, [request[:3], request[3:]], pause_s=0.1)
+
+    assert reply == bytes.fromhex("01 04 02 01 00 B8 A0")  # firmware version 0x0100
+
+
+@pytest.mark.sim_only
+def test_truncated_request_does_not_spoil_the_next_one(raw_door, framing):
+    """A request cut off half-way is given up, and the next request is answered normally"""
+    if framing != "rtu":
+        pytest.skip("RTU framing only (DOOR_FRAMING=rtu)")
+    request = bytes.fromhex("01 04 00 00 00 01 31 CA")
+
+    # Half a request, then silence longer than the device's 500 ms limit for an unfinished frame.
+    reply = _send_in_pieces(raw_door.host, raw_door.port, [request[:4], request], pause_s=0.7)
+
+    assert reply == bytes.fromhex("01 04 02 01 00 B8 A0")  # only the complete request was answered

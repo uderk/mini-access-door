@@ -21,6 +21,27 @@ uint16_t crc16(const uint8_t* data, size_t length) {
   return crc;
 }
 
+size_t rtuRequestLength(const uint8_t* bytes, size_t received) {
+  if (received < 2) return 0;  // the function code is byte 2
+  switch (bytes[1]) {
+    case 0x01:  // read coils
+    case 0x02:  // read discrete inputs
+    case 0x03:  // read holding registers
+    case 0x04:  // read input registers
+    case 0x05:  // write single coil
+    case 0x06:  // write single register
+      return 8;  // address, function code, 2 bytes address, 2 bytes quantity or value, CRC
+    case 0x0F:  // write multiple coils
+    case 0x10: {  // write multiple registers
+      if (received < 7) return 0;  // the byte count is byte 7
+      const size_t length = 9u + bytes[6];  // address, function code, 4 bytes, byte count, data, CRC
+      return length <= kMaxRtuFrameSize ? length : 0;  // no valid frame is longer: don't trust it
+    }
+    default:
+      return 0;  // no fixed layout: the silence decides
+  }
+}
+
 size_t processRtuFrame(DataModel& model, uint8_t unitAddress, const uint8_t* frame, size_t length,
                        uint8_t* response) {
   if (length < kMinRtuFrameSize || length > kMaxRtuFrameSize) return 0;  // can't be a valid frame

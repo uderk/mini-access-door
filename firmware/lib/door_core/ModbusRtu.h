@@ -17,10 +17,21 @@ namespace modbus {
 
 constexpr uint8_t kBroadcastAddress = 0;                 // every device executes it, none answers
 constexpr size_t kMaxRtuFrameSize = 1 + kMaxPduSize + 2;  // 256: address + PDU + CRC
+// A request whose length is known (rtuRequestLength) but that isn't complete yet: after this much
+// silence it is given up as truncated (the master stopped mid-frame), so its bytes don't end up in
+// front of the next request. Much longer than any pause inside a frame seen over Wokwi (53 ms).
+constexpr uint32_t kIncompleteFrameTimeoutMs = 500;
 
 // The Modbus CRC16 of `length` bytes. It is sent low byte first: crc16(...) == 0xCDC5 for the
 // published frame 01 03 00 00 00 0A C5 CD.
 uint16_t crc16(const uint8_t* data, size_t length);
+
+// How long the request frame that starts with these bytes will be, in bytes (address + PDU + CRC),
+// as far as the Modbus spec says it from the first bytes: 8 for function codes 1-6, and
+// 9 + the byte count (byte 7) for 15 and 16. Returns 0 when it can't tell: not enough bytes yet,
+// a function code without a fixed layout, or a length no valid frame can have. Then the transport's
+// silence rule decides where the frame ends, as before.
+size_t rtuRequestLength(const uint8_t* bytes, size_t received);
 
 // Handles one complete RTU frame for the device at `unitAddress` and writes the reply frame into
 // `response` (at least kMaxRtuFrameSize bytes). Returns the reply length, or 0 when the device

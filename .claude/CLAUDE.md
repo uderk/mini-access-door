@@ -26,7 +26,8 @@ cd firmware && cppcheck --std=c++11 --enable=warning,style,performance,portabili
 - Modbus RTU instead of TCP: `DOOR_FRAMING=rtu` (the simulator then runs with `--rtu`: RTU frames over
   TCP, the framing of Wokwi and the Mega). CI runs the system tests with both.
 - Wokwi (Stage B): build with `cd firmware && pio run -e wokwi`, start the simulation in VS Code
-  (F1 "Wokwi: Start Simulator", keep its tab visible), then `DOOR_TARGET=rfc2217://localhost:4000`.
+  (F1 "Wokwi: Start Simulator"), then `DOOR_TARGET=rfc2217://localhost:4000`. Keep the Wokwi tab visible:
+  a hidden tab pauses the simulation, and the tests then fail with "no response".
 - Run against another device: `DOOR_TARGET=host:port`. Tests marked `sim_only` are skipped there, and
   tests run one at a time (conftest.py switches parallel runs off: it is one door).
 
