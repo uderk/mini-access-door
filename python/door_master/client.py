@@ -7,6 +7,7 @@ reads like "enter PIN 1234" instead of "write 0x31 to holding register 100".
 from __future__ import annotations
 
 import logging
+import socket
 import time
 from collections.abc import Callable
 from contextlib import contextmanager
@@ -102,6 +103,15 @@ class Status:
 
 
 SERIAL_BAUD_RATE = 9600  # the Mega firmware's serial speed (src/mega/main.cpp)
+TCP_TIMEOUT_S = 2.0
+# A serial device answers within about 50-125 ms (measured on Wokwi; the longest reply, 53 bytes, takes
+# about 55 ms at 9600 baud). A request lost on the way costs one timeout before the retry: 0.5 s keeps
+# that short enough for the time-sensitive tests (lockout, relock), with a 4x margin over the replies.
+SERIAL_TIMEOUT_S = 0.5
+# Lost requests come in clusters on Wokwi: the same request was lost up to 3 times in a row (frame logs
+# of full runs). 3 retries (4 tries) cover that; the worst case, 4 x 0.5 s, is no longer than one TCP timeout.
+TCP_RETRIES = 1
+SERIAL_RETRIES = 3
 
 
 class _SerialClient(ModbusSerialClient):
@@ -141,7 +151,7 @@ class DoorClient:
         self,
         host: str = "127.0.0.1",
         port: int = 5020,
-        timeout: float = 2.0,
+        timeout: float | None = None,
         framing: str = "tcp",
         serial_url: str | None = None,
     ):
@@ -150,7 +160,12 @@ class DoorClient:
 
         serial_url: talk Modbus RTU over a serial port instead of TCP: a port name like "COM3", or a
         pyserial URL like "rfc2217://localhost:4000" (Wokwi's serial port). host, port and framing are
-        then ignored; the framing is always RTU."""
+        then ignored; the framing is always RTU.
+
+        timeout: seconds to wait for a reply. Default: TCP_TIMEOUT_S over TCP, SERIAL_TIMEOUT_S over a
+        serial port."""
+        if timeout is None:
+            timeout = SERIAL_TIMEOUT_S if serial_url else TCP_TIMEOUT_S
         framers = {"tcp": FramerType.SOCKET, "rtu": FramerType.RTU}
         if framing not in framers:
             raise ValueError(f"framing must be 'tcp' or 'rtu', not {framing!r}")
@@ -160,16 +175,22 @@ class DoorClient:
                 framer=FramerType.RTU,
                 baudrate=SERIAL_BAUD_RATE,
                 timeout=timeout,
-                retries=1,
+                retries=SERIAL_RETRIES,
                 trace_packet=self._trace_packet,
             )
             host, port, framing = serial_url, None, "rtu"
         else:
             self._client = ModbusTcpClient(
-                host, port=port, timeout=timeout, retries=1, framer=framers[framing], trace_packet=self._trace_packet
+                host,
+                port=port,
+                timeout=timeout,
+                retries=TCP_RETRIES,
+                framer=framers[framing],
+                trace_packet=self._trace_packet,
             )
         self._damage_frames = False  # see try_damaged_write()
         self.host, self.port, self.framing = host, port, framing  # where the device is, and how it talks
+        self.timeout = timeout  # seconds to wait for a reply
         self._depth = 0  # > 0 while inside another logged action: log details at DEBUG only
 
     # ---- logging -------------------------------------------------------------
@@ -352,6 +373,32 @@ class DoorClient:
         if sending and self._damage_frames:
             return data[:-1] + bytes([data[-1] ^ 0x01])  # flip one bit of the last byte: the CRC in RTU
         return data
+
+    @property
+    def retries(self) -> int:
+        """Extra tries after a lost reply, as pymodbus actually uses them."""
+        return self._client.retries
+
+    def send_request_in_pieces(self, pieces: list[bytes], pause_s: float) -> bytes:
+        """Sends one raw request in pieces, with a pause between them, on a new TCP connection, and
+        returns the reply (b"" if none within a second). For protocol tests of the device's framing:
+        a pause inside a request, or a request that stops half-way. TCP targets only (the simulator):
+        it needs a second connection and exact control over when each byte leaves."""
+        if self.port is None:
+            raise ValueError("send_request_in_pieces needs a TCP target (the simulator), not a serial port")
+        self._log("send %s in %d pieces, %.1f s apart", b"".join(pieces).hex(" "), len(pieces), pause_s)
+        with socket.create_connection((self.host, self.port), timeout=2) as connection:
+            for i, piece in enumerate(pieces):
+                if i:
+                    time.sleep(pause_s)  # not waiting for the device: the pause is the stimulus
+                connection.sendall(piece)
+            connection.settimeout(1.0)
+            try:
+                reply = connection.recv(256)
+            except TimeoutError:
+                reply = b""
+        self._log("reply: %s", reply.hex(" ") if reply else "none")
+        return reply
 
     def try_damaged_write(self, address: int, value: int) -> bool:
         """Writes a holding register, but damages the last byte of every frame on the way (the CRC

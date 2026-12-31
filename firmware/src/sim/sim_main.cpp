@@ -110,24 +110,46 @@ struct Client {
   uint32_t lastByteMs = 0;  // RTU: when the last byte arrived
 };
 
-// RTU: a frame ends after this much silence. On a serial line the rule is 3.5 characters,
-// about 3.6 ms at 9600 baud; a little more here, because the main loop wakes every few ms.
-// The limit of this rule: a frame that arrives with a pause longer than this in the middle is
-// cut in two, and two requests sent within this time are glued together. Either way the CRC no
-// longer matches and the frame is dropped without a reply. Masters that wait for each reply before
-// sending the next request (like pymodbus) never do that; the Mega adapter has the same limit.
+// RTU: a frame whose length isn't known yet (before byte 2, before byte 7 for function codes 15 and
+// 16, or another function code) ends after this much silence. On a serial line the rule is 3.5
+// characters, about 3.6 ms at 9600 baud; a little more here, because the main loop wakes every few ms.
+// There a pause longer than this cuts the frame in two, and two requests sent within this time are
+// glued together: the CRC fails and the frame is dropped without a reply. Once the length is known
+// the frame waits for its missing bytes (modbus::rtuFrameEndSilenceMs), as on the Mega.
 const uint32_t kRtuSilenceMs = 5;
 const uint8_t kRtuUnitAddress = 1;  // the address this device answers to in RTU mode
 
-// RTU: once the line has been silent long enough, the buffer holds one frame. Handles it.
-void serveRtuFrame(Client& client, door::DoorModbusMap& map) {
-  if (client.buffer.empty() || nowMs() - client.lastByteMs < kRtuSilenceMs) return;
+// RTU: handles the first `length` bytes of the buffer as one frame and removes them.
+void serveRtuBytes(Client& client, door::DoorModbusMap& map, size_t length) {
   uint8_t response[modbus::kMaxRtuFrameSize];
   map.setNow(nowMs());
-  const size_t length = modbus::processRtuFrame(map, kRtuUnitAddress, client.buffer.data(),
-                                                client.buffer.size(), response);
-  if (length > 0) send(client.sock, reinterpret_cast<const char*>(response), static_cast<int>(length), 0);
-  client.buffer.clear();  // also a damaged frame: dropped without a reply, the master retries
+  const size_t replyLength =
+      modbus::processRtuFrame(map, kRtuUnitAddress, client.buffer.data(), length, response);
+  if (replyLength > 0) {
+    send(client.sock, reinterpret_cast<const char*>(response), static_cast<int>(replyLength), 0);
+  }
+  // Also a damaged frame is dropped without a reply: the master retries.
+  client.buffer.erase(client.buffer.begin(), client.buffer.begin() + static_cast<long>(length));
+}
+
+// RTU: serves every request that is complete by its length (function codes 1-6, 15, 16), without
+// waiting for the silence. The same rule as the Mega firmware (modbus::rtuRequestLength).
+void serveCompleteRtuFrames(Client& client, door::DoorModbusMap& map) {
+  for (;;) {
+    const size_t expected = modbus::rtuRequestLength(client.buffer.data(), client.buffer.size());
+    if (expected == 0 || client.buffer.size() < expected) return;
+    serveRtuBytes(client, map, expected);
+  }
+}
+
+// RTU fallback: once the line has been silent long enough (modbus::rtuFrameEndSilenceMs, the same
+// rule as on the Mega), what is left in the buffer is one frame, maybe a broken one.
+void serveRtuFrame(Client& client, door::DoorModbusMap& map) {
+  if (client.buffer.empty()) return;
+  const uint32_t silenceMs =
+      modbus::rtuFrameEndSilenceMs(client.buffer.data(), client.buffer.size(), kRtuSilenceMs);
+  if (nowMs() - client.lastByteMs < silenceMs) return;
+  serveRtuBytes(client, map, client.buffer.size());
 }
 
 // Handles all complete MBAP frames in the client's buffer.
@@ -268,6 +290,7 @@ int main(int argc, char** argv) {
           client.buffer.insert(client.buffer.end(), chunk, chunk + received);
           if (rtu) {
             client.lastByteMs = nowMs();
+            serveCompleteRtuFrames(client, map);
             keep = client.buffer.size() <= 2 * modbus::kMaxRtuFrameSize;  // a runaway stream: close it
           } else {
             keep = serveFrames(client, map);

@@ -153,6 +153,66 @@ void test_valid_frame_runs_the_request() {
   TEST_ASSERT_EQUAL_UINT16(kEmptyPin, gController->pin(0));         // the reset happened
 }
 
+void test_request_length_of_fixed_size_function_codes() {
+  // Function codes 1-6: address, function code, 2-byte address, 2-byte quantity or value, CRC = 8.
+  const uint8_t codes[] = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06};
+  for (uint8_t i = 0; i < sizeof(codes); ++i) {
+    const uint8_t start[] = {0x01, codes[i]};
+    TEST_ASSERT_EQUAL(8, modbus::rtuRequestLength(start, sizeof(start)));
+  }
+}
+
+void test_request_length_of_multiple_writes_comes_from_the_byte_count() {
+  // Function code 16, 3 registers = 6 data bytes: 1 + 1 + 2 + 2 + 1 + 6 + 2 = 15 bytes.
+  const uint8_t writeRegisters[] = {0x01, 0x10, 0x00, 0x0A, 0x00, 0x03, 0x06};
+  TEST_ASSERT_EQUAL(15, modbus::rtuRequestLength(writeRegisters, sizeof(writeRegisters)));
+  // Function code 15, 8 coils = 1 data byte: 9 + 1 = 10 bytes.
+  const uint8_t writeCoils[] = {0x01, 0x0F, 0x00, 0x00, 0x00, 0x08, 0x01};
+  TEST_ASSERT_EQUAL(10, modbus::rtuRequestLength(writeCoils, sizeof(writeCoils)));
+}
+
+void test_request_length_unknown_until_enough_bytes_arrived() {
+  const uint8_t addressOnly[] = {0x01};
+  TEST_ASSERT_EQUAL(0, modbus::rtuRequestLength(addressOnly, 0));
+  TEST_ASSERT_EQUAL(0, modbus::rtuRequestLength(addressOnly, sizeof(addressOnly)));
+  // A multiple write says its length only in byte 7.
+  const uint8_t sixBytes[] = {0x01, 0x10, 0x00, 0x0A, 0x00, 0x03};
+  TEST_ASSERT_EQUAL(0, modbus::rtuRequestLength(sixBytes, sizeof(sixBytes)));
+}
+
+void test_request_length_unknown_for_other_function_codes() {
+  // Function code 43 has no fixed layout: the silence decides, as before.
+  const uint8_t identification[] = {0x01, 0x2B, 0x0E, 0x01, 0x00, 0x70, 0x77};
+  TEST_ASSERT_EQUAL(0, modbus::rtuRequestLength(identification, sizeof(identification)));
+}
+
+void test_request_length_unknown_when_no_valid_frame_is_that_long() {
+  // The byte count is byte 7 (the bytes before it, quantity 0x007F, don't matter here).
+  // Byte count 247: 9 + 247 = 256 bytes, exactly the longest RTU frame: trusted.
+  const uint8_t longest[] = {0x01, 0x10, 0x00, 0x00, 0x00, 0x7F, 247};
+  TEST_ASSERT_EQUAL(256, modbus::rtuRequestLength(longest, sizeof(longest)));
+  // Byte count 248: 257 bytes, one more than any RTU frame: not trusted.
+  const uint8_t oneTooLong[] = {0x01, 0x10, 0x00, 0x00, 0x00, 0x7F, 248};
+  TEST_ASSERT_EQUAL(0, modbus::rtuRequestLength(oneTooLong, sizeof(oneTooLong)));
+  // Byte count 255: 264 bytes, far too long: not trusted.
+  const uint8_t absurd[] = {0x01, 0x10, 0x00, 0x00, 0x00, 0x7F, 0xFF};
+  TEST_ASSERT_EQUAL(0, modbus::rtuRequestLength(absurd, sizeof(absurd)));
+}
+
+void test_frame_of_known_length_waits_longer_for_its_missing_bytes() {
+  const uint32_t shortSilenceMs = 4;
+  // The length is known (function code 3: 8 bytes), 3 bytes are there: wait for the rest.
+  const uint8_t started[] = {0x01, 0x03, 0x00};
+  TEST_ASSERT_EQUAL_UINT32(modbus::kIncompleteFrameTimeoutMs,
+                           modbus::rtuFrameEndSilenceMs(started, sizeof(started), shortSilenceMs));
+  // The length isn't known yet (only the address), or never (function code 43): the short silence.
+  const uint8_t addressOnly[] = {0x01};
+  TEST_ASSERT_EQUAL_UINT32(shortSilenceMs,
+                           modbus::rtuFrameEndSilenceMs(addressOnly, sizeof(addressOnly), shortSilenceMs));
+  const uint8_t identification[] = {0x01, 0x2B, 0x0E};
+  TEST_ASSERT_EQUAL_UINT32(shortSilenceMs,
+                           modbus::rtuFrameEndSilenceMs(identification, sizeof(identification), shortSilenceMs));
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -168,6 +228,12 @@ int main(int argc, char** argv) {
   RUN_SELECTED(test_damaged_broadcast_is_not_executed);
   RUN_SELECTED(test_shortest_and_longest_valid_frames_are_answered);
   RUN_SELECTED(test_valid_frame_runs_the_request);
+  RUN_SELECTED(test_request_length_of_fixed_size_function_codes);
+  RUN_SELECTED(test_request_length_of_multiple_writes_comes_from_the_byte_count);
+  RUN_SELECTED(test_request_length_unknown_until_enough_bytes_arrived);
+  RUN_SELECTED(test_request_length_unknown_for_other_function_codes);
+  RUN_SELECTED(test_request_length_unknown_when_no_valid_frame_is_that_long);
+  RUN_SELECTED(test_frame_of_known_length_waits_longer_for_its_missing_bytes);
   reportIfSelectedTestMissing();
   return UNITY_END();
 }

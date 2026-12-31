@@ -5,7 +5,7 @@ import serial
 from pymodbus.client import ModbusSerialClient
 
 from door_master import DoorClient
-from door_master.client import SERIAL_BAUD_RATE
+from door_master.client import SERIAL_BAUD_RATE, SERIAL_RETRIES, SERIAL_TIMEOUT_S, TCP_RETRIES, TCP_TIMEOUT_S
 
 
 def test_client_remembers_where_the_device_is_and_how_it_talks():
@@ -75,3 +75,19 @@ def test_wokwi_serial_port_that_cannot_be_opened_reports_failure(monkeypatch):
     monkeypatch.setattr(serial, "serial_for_url", refuse)
 
     assert not DoorClient(serial_url="rfc2217://localhost:4000").connect()
+
+
+def test_serial_client_waits_less_for_a_reply_than_a_tcp_client():
+    """Over a serial port the client gives up on a reply sooner, so a lost request costs less time"""
+    assert DoorClient().timeout == TCP_TIMEOUT_S
+    assert DoorClient(serial_url="rfc2217://localhost:4000").timeout == SERIAL_TIMEOUT_S
+    assert SERIAL_TIMEOUT_S < TCP_TIMEOUT_S
+    assert DoorClient(serial_url="COM3", timeout=1.5).timeout == 1.5  # an explicit timeout still wins
+
+
+def test_serial_client_retries_more_often():
+    """Over a serial port a lost request is tried again more often, within the time of one TCP timeout"""
+    # DoorClient.retries reads the value back from pymodbus, so this checks what pymodbus really got.
+    assert DoorClient().retries == TCP_RETRIES
+    assert DoorClient(serial_url="rfc2217://localhost:4000").retries == SERIAL_RETRIES
+    assert (SERIAL_RETRIES + 1) * SERIAL_TIMEOUT_S <= TCP_TIMEOUT_S  # the worst case costs no more time

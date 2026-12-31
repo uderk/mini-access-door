@@ -8,13 +8,16 @@
 //   green LED    pin 8 (on while Unlocked), through a 220 ohm resistor
 //   red LED      pin 9 (on while LockedOut), through a 220 ohm resistor
 //
-// Framing: Modbus RTU has no length field. A frame ends when the line has been silent for 3.5
-// characters (about 3.6 ms at 9600 baud): 4 ms on the real board, 20 ms in the Wokwi build
-// (DOOR_RTU_SILENCE_MS; over Wokwi's RFC2217 link the bytes of one request arrive with pauses, see
-// learning-notes.md, design question 7). The PC simulator uses 5 ms. The limit of the rule, as in the
-// simulator: a frame with a longer pause inside is cut in two, and two requests sent within that time
-// are glued together; either way the CRC fails and the frame is dropped without a reply. Masters that
-// wait for each reply before the next request (like pymodbus) never send two at once.
+// Framing: Modbus RTU has no length field. Most requests (function codes 1-6, 15, 16) still say their
+// length in their first bytes (modbus::rtuRequestLength: from byte 2, for 15 and 16 from byte 7), so
+// a request is served as soon as it is complete. Once its length is known, pauses between its bytes
+// don't matter: it waits up to modbus::kIncompleteFrameTimeoutMs for the rest (learning-notes design
+// question 7: over Wokwi's RFC2217 link pauses inside a request reached 53 ms).
+// Before the length is known, and for other function codes, a frame ends after 3.5 characters of
+// silence (about 3.6 ms at 9600 baud): 4 ms on the real board, 20 ms in the Wokwi build
+// (DOOR_RTU_SILENCE_MS); the PC simulator uses 5 ms. There a longer pause cuts the frame in two, and
+// two requests within that time are glued together: the CRC fails and the frame is dropped without
+// a reply. Masters that wait for each reply before the next request (like pymodbus) never do that.
 #include <Arduino.h>
 #include <Keypad.h>
 
@@ -91,8 +94,17 @@ void loop() {
     if (frameLength < sizeof(frame)) frame[frameLength++] = static_cast<uint8_t>(receivedByte);
     else frameTooLong = true;
     lastByteMs = millis();
+    // Complete by its length (function codes 1-6, 15, 16): serve it now, without waiting for the
+    // silence, so pauses between the bytes of a request can no longer cut it in two.
+    const size_t expected = modbus::rtuRequestLength(frame, frameLength);
+    if (!frameTooLong && expected > 0 && frameLength == expected) serveFrame();
   }
-  if (frameLength > 0 && millis() - lastByteMs >= kSilenceMs) serveFrame();
+  // End of a frame that isn't complete by its length: see modbus::rtuFrameEndSilenceMs.
+  if (frameLength > 0) {
+    const uint32_t silenceMs =
+        frameTooLong ? kSilenceMs : modbus::rtuFrameEndSilenceMs(frame, frameLength, kSilenceMs);
+    if (millis() - lastByteMs >= silenceMs) serveFrame();
+  }
 
   const char key = keypad.getKey();  // 0 when no new key press (the library debounces)
   if (key != NO_KEY) controller.keypad(key, millis());
