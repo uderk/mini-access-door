@@ -7,6 +7,7 @@ reads like "enter PIN 1234" instead of "write 0x31 to holding register 100".
 from __future__ import annotations
 
 import logging
+import socket
 import time
 from collections.abc import Callable
 from contextlib import contextmanager
@@ -190,7 +191,6 @@ class DoorClient:
         self._damage_frames = False  # see try_damaged_write()
         self.host, self.port, self.framing = host, port, framing  # where the device is, and how it talks
         self.timeout = timeout  # seconds to wait for a reply
-        self.retries = SERIAL_RETRIES if serial_url else TCP_RETRIES  # extra tries after a lost reply
         self._depth = 0  # > 0 while inside another logged action: log details at DEBUG only
 
     # ---- logging -------------------------------------------------------------
@@ -373,6 +373,32 @@ class DoorClient:
         if sending and self._damage_frames:
             return data[:-1] + bytes([data[-1] ^ 0x01])  # flip one bit of the last byte: the CRC in RTU
         return data
+
+    @property
+    def retries(self) -> int:
+        """Extra tries after a lost reply, as pymodbus actually uses them."""
+        return self._client.retries
+
+    def send_request_in_pieces(self, pieces: list[bytes], pause_s: float) -> bytes:
+        """Sends one raw request in pieces, with a pause between them, on a new TCP connection, and
+        returns the reply (b"" if none within a second). For protocol tests of the device's framing:
+        a pause inside a request, or a request that stops half-way. TCP targets only (the simulator):
+        it needs a second connection and exact control over when each byte leaves."""
+        if self.port is None:
+            raise ValueError("send_request_in_pieces needs a TCP target (the simulator), not a serial port")
+        self._log("send %s in %d pieces, %.1f s apart", b"".join(pieces).hex(" "), len(pieces), pause_s)
+        with socket.create_connection((self.host, self.port), timeout=2) as connection:
+            for i, piece in enumerate(pieces):
+                if i:
+                    time.sleep(pause_s)  # not waiting for the device: the pause is the stimulus
+                connection.sendall(piece)
+            connection.settimeout(1.0)
+            try:
+                reply = connection.recv(256)
+            except TimeoutError:
+                reply = b""
+        self._log("reply: %s", reply.hex(" ") if reply else "none")
+        return reply
 
     def try_damaged_write(self, address: int, value: int) -> bool:
         """Writes a holding register, but damages the last byte of every frame on the way (the CRC

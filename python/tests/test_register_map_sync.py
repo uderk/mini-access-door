@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from door_master import registers
-from door_master.client import SERIAL_BAUD_RATE
+from door_master.client import SERIAL_BAUD_RATE, SERIAL_TIMEOUT_S
 
 log = logging.getLogger("door")
 
@@ -26,6 +26,7 @@ REGISTER_MAP_H = DOOR_CORE / "RegisterMap.h"
 DOOR_CONTROLLER_H = DOOR_CORE / "DoorController.h"
 DOOR_CONTROLLER_CPP = DOOR_CORE / "DoorController.cpp"
 MEGA_MAIN_CPP = DOOR_CORE.parents[1] / "src" / "mega" / "main.cpp"
+MODBUS_RTU_H = DOOR_CORE / "ModbusRtu.h"
 
 REGISTER_PREFIXES = ("DISCRETE_INPUT_", "COIL_", "INPUT_REG_", "HOLDING_REG_")
 
@@ -245,3 +246,13 @@ def test_serial_speed_matches_between_firmware_and_python():
     log.info("firmware %d baud, Python %d baud", firmware, SERIAL_BAUD_RATE)
 
     assert firmware == SERIAL_BAUD_RATE, f"serial speed out of sync: firmware {firmware}, Python {SERIAL_BAUD_RATE}"
+
+
+def test_device_drops_an_unfinished_request_before_the_client_retries():
+    """The device gives up a half-received request before the client sends it again"""
+    device_ms = _constants(MODBUS_RTU_H)["kIncompleteFrameTimeoutMs"]
+    client_ms = SERIAL_TIMEOUT_S * 1000
+    log.info("device gives up after %d ms, client retries after %d ms", device_ms, client_ms)
+
+    # Otherwise the retry is glued to the stale bytes, fails its CRC too, and one lost byte costs two tries.
+    assert device_ms < client_ms, f"device limit {device_ms} ms must stay below the client timeout {client_ms:.0f} ms"

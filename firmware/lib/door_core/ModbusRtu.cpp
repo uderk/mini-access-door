@@ -42,6 +42,10 @@ size_t rtuRequestLength(const uint8_t* bytes, size_t received) {
   }
 }
 
+uint32_t rtuFrameEndSilenceMs(const uint8_t* bytes, size_t received, uint32_t unknownLengthSilenceMs) {
+  return rtuRequestLength(bytes, received) > 0 ? kIncompleteFrameTimeoutMs : unknownLengthSilenceMs;
+}
+
 size_t processRtuFrame(DataModel& model, uint8_t unitAddress, const uint8_t* frame, size_t length,
                        uint8_t* response) {
   if (length < kMinRtuFrameSize || length > kMaxRtuFrameSize) return 0;  // can't be a valid frame

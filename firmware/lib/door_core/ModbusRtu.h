@@ -19,8 +19,11 @@ constexpr uint8_t kBroadcastAddress = 0;                 // every device execute
 constexpr size_t kMaxRtuFrameSize = 1 + kMaxPduSize + 2;  // 256: address + PDU + CRC
 // A request whose length is known (rtuRequestLength) but that isn't complete yet: after this much
 // silence it is given up as truncated (the master stopped mid-frame), so its bytes don't end up in
-// front of the next request. Much longer than any pause inside a frame seen over Wokwi (53 ms).
-constexpr uint32_t kIncompleteFrameTimeoutMs = 500;
+// front of the next request. Well above the longest pause inside a frame seen over Wokwi (53 ms), and
+// well below the master's reply timeout (0.5 s on serial targets, SERIAL_TIMEOUT_S in the Python
+// client): the stale bytes must be gone before the master's retry arrives, or the retry is glued
+// to them and fails too. test_register_map_sync.py checks that order.
+constexpr uint32_t kIncompleteFrameTimeoutMs = 200;
 
 // The Modbus CRC16 of `length` bytes. It is sent low byte first: crc16(...) == 0xCDC5 for the
 // published frame 01 03 00 00 00 0A C5 CD.
@@ -32,6 +35,12 @@ uint16_t crc16(const uint8_t* data, size_t length);
 // a function code without a fixed layout, or a length no valid frame can have. Then the transport's
 // silence rule decides where the frame ends, as before.
 size_t rtuRequestLength(const uint8_t* bytes, size_t received);
+
+// How long the line must be silent before the bytes received so far count as one (possibly
+// broken) frame: kIncompleteFrameTimeoutMs while the frame's length is known but it isn't complete,
+// so a pause inside it doesn't cut it; otherwise `unknownLengthSilenceMs`, the transport's 3.5
+// character rule. Both adapters (the Mega and the simulator) use it, so they behave the same.
+uint32_t rtuFrameEndSilenceMs(const uint8_t* bytes, size_t received, uint32_t unknownLengthSilenceMs);
 
 // Handles one complete RTU frame for the device at `unitAddress` and writes the reply frame into
 // `response` (at least kMaxRtuFrameSize bytes). Returns the reply length, or 0 when the device

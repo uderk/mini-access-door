@@ -87,6 +87,7 @@ def test_serial_client_waits_less_for_a_reply_than_a_tcp_client():
 
 def test_serial_client_retries_more_often():
     """Over a serial port a lost request is tried again more often, within the time of one TCP timeout"""
+    # DoorClient.retries reads the value back from pymodbus, so this checks what pymodbus really got.
     assert DoorClient().retries == TCP_RETRIES
     assert DoorClient(serial_url="rfc2217://localhost:4000").retries == SERIAL_RETRIES
     assert (SERIAL_RETRIES + 1) * SERIAL_TIMEOUT_S <= TCP_TIMEOUT_S  # the worst case costs no more time
