@@ -8,7 +8,9 @@
     { "type": "wokwi-led", "id": "led_green", "top": -110, "left": 150, "attrs": { "color": "green", "label": "open" } },
     { "type": "wokwi-led", "id": "led_red", "top": -110, "left": 210, "attrs": { "color": "red", "label": "locked out" } },
     { "type": "wokwi-resistor", "id": "r_green", "top": -40, "left": 140, "rotate": 90, "attrs": { "value": "220" } },
-    { "type": "wokwi-resistor", "id": "r_red", "top": -40, "left": 200, "rotate": 90, "attrs": { "value": "220" } }
+    { "type": "wokwi-resistor", "id": "r_red", "top": -40, "left": 200, "rotate": 90, "attrs": { "value": "220" } },
+    { "type": "wokwi-servo", "id": "lock", "top": -100, "left": 330, "attrs": { "hornColor": "#888" } },
+    { "type": "wokwi-slide-switch", "id": "door", "top": 230, "left": 120, "attrs": {} }
   ],
   "connections": [
     ["keypad:R1", "mega:22", "orange", []],
@@ -24,7 +26,12 @@
     ["led_green:C", "mega:GND.1", "black", []],
     ["mega:9", "r_red:2", "red", []],
     ["r_red:1", "led_red:A", "red", []],
-    ["led_red:C", "mega:GND.1", "black", []]
+    ["led_red:C", "mega:GND.1", "black", []],
+    ["lock:PWM", "mega:10", "orange", []],
+    ["lock:V+", "mega:5V", "red", []],
+    ["lock:GND", "mega:GND.2", "black", []],
+    ["door:2", "mega:11", "blue", []],
+    ["door:1", "mega:GND.2", "black", []]
   ],
   "dependencies": {}
 }
