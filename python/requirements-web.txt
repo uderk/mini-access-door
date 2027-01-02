@@ -5,3 +5,5 @@ fastapi>=0.115      # the web API
 uvicorn>=0.30       # the web server that runs it
 sqlalchemy>=2.0     # database access: the saved users
 psycopg[binary]>=3.2  # the PostgreSQL driver for SQLAlchemy
+alembic>=1.13        # database migrations: changes the tables of an existing database, keeping its data
+argon2-cffi>=23.1    # password hashing (Argon2) for the web login

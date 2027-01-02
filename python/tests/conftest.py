@@ -40,13 +40,14 @@ from fresh_device import reset_running_device
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import OperationalError
-from web_steps import WebSteps
+from web_steps import TEST_ADMIN_PASSWORD, TEST_ADMIN_USERNAME, WebSteps
 
 from door_master import DoorClient, State
 from door_master.targets import is_serial_target
 from door_web.app import create_app
 from door_web.database import open_database
 from door_web.door_sync import DoorSync
+from door_web.users import ensure_first_admin
 
 try:
     import pytest_html
@@ -256,14 +257,18 @@ def web_database():
 
 @pytest.fixture
 def start_web_backend(web_database):
-    """Returns start(door=None, sync=None): a backend on this test's database, as the running one
-    would be, but without its sync thread: the tests sync with WebSteps.sync_door(). A test can pass
-    its own DoorSync instead, e.g. a running one. Starting it twice is like restarting the backend.
+    """Returns start(door=None, sync=None, logged_in=True): a backend on this test's database, as the
+    running one would be, but without its sync thread: the tests sync with WebSteps.sync_door(). A test
+    can pass its own DoorSync instead, e.g. a running one. The backend has the test admin
+    (TEST_ADMIN_USERNAME), created like the first admin from the environment, and the returned browser
+    is logged in as them unless logged_in=False. Starting it twice is like restarting the backend.
     Everything started is stopped after the test."""
     started = []
 
-    def start(door: DoorClient | None = None, sync: DoorSync | None = None) -> WebSteps:
+    def start(door: DoorClient | None = None, sync: DoorSync | None = None, logged_in: bool = True) -> WebSteps:
         sessions = open_database(web_database)
+        with sessions() as db:
+            ensure_first_admin(db, TEST_ADMIN_USERNAME, TEST_ADMIN_PASSWORD)
 
         def connect() -> DoorClient:
             if door is None:
@@ -274,7 +279,10 @@ def start_web_backend(web_database):
         http = TestClient(create_app(sessions, sync, run_sync_thread=False))
         http.__enter__()  # runs the app's startup; __exit__ below runs its shutdown
         started.append((http, sessions))
-        return WebSteps(http, sync)
+        browser = WebSteps(http, sync)
+        if logged_in:
+            browser.login(TEST_ADMIN_USERNAME, TEST_ADMIN_PASSWORD)
+        return browser
 
     yield start
     for http, sessions in started:
@@ -283,14 +291,38 @@ def start_web_backend(web_database):
 
 
 @pytest.fixture
+def web_logger_restored():
+    """app_from_environment() changes the process-wide "web" logger (its level, and a handler that
+    prints to the console). This puts both back after the test, so later tests in the same process
+    aren't affected (rule 11)."""
+    web_log = logging.getLogger("web")
+    level, handlers = web_log.level, list(web_log.handlers)
+    yield
+    for handler in web_log.handlers:
+        if handler not in handlers:
+            web_log.removeHandler(handler)
+    web_log.setLevel(level)
+
+
+@pytest.fixture
+def built_apps(web_logger_restored):
+    """Apps built by a test through app_from_environment(); their database connections are closed,
+    and the "web" logger is put back, after it."""
+    apps = []
+    yield apps
+    for app in apps:
+        app.state.sessions.kw["bind"].dispose()
+
+
+@pytest.fixture
 def web(start_web_backend, door):
-    """The web backend on a fresh database, syncing PINs into this test's fresh door."""
+    """The web backend on a fresh database, syncing PINs into this test's fresh door; logged in as the test admin."""
     return start_web_backend(door)
 
 
 @pytest.fixture
 def web_users(start_web_backend):
-    """The web backend on a fresh database, without a door: for the rules about users."""
+    """The web backend on a fresh database, without a door, logged in as the test admin: for the rules about users."""
     return start_web_backend()
 
 

@@ -79,17 +79,28 @@ reads the door's PIN slots every second and writes back whatever differs. So aft
 (PINs live in RAM) the saved PINs come back by themselves.
 
 ```bash
+cp .env.example .env                 # then choose your own first admin and password in .env
 docker compose up --build            # PostgreSQL, the simulator as the door, and the backend
 ```
 
-Then open http://localhost:8000/docs: the API, to try in the browser (add, change, remove users).
-The web pages and the login come in the next steps.
+Then open http://localhost:8000/docs: the API, to try in the browser. Log in with `POST /api/login`,
+then copy the `csrf_token` from its answer into **Authorize** (`X-CSRF-Token`): every change needs it.
+The web pages come in the next steps.
+
+Who may do what:
+- **Admins** add, change and remove users, give them PINs and logins, and see the door sync.
+- **Standard users** log in to change their own PIN and password (`PATCH /api/me`), nothing else.
+- At least one admin must be able to log in: the last one can't be removed, demoted or lose the login.
+- The first admin comes from `.env` (`DOOR_WEB_FIRST_ADMIN`, `DOOR_WEB_FIRST_PASSWORD`), and only
+  while no admin can log in. `.env` is never committed.
+- A login lasts 12 hours. A new password, or a removed login, logs the user out everywhere.
 
 - A user with a PIN gets one of the door's 8 PIN slots; a user without a PIN gets none.
 - Two users can't share a name or a PIN. A PIN is 4 digits ("0042" too), and the API never shows it again.
 - Another door: set `DOOR_TARGET` on the backend in `compose.yaml`, e.g. `rfc2217://host.docker.internal:4000`
   for Wokwi on this PC.
 - `docker compose down` stops everything; the users stay in the `db-data` volume.
+- The database is updated by migrations (`python/door_web/migrations`) at every start; its data stays.
 
 ## Run the tests against another device
 
