@@ -83,6 +83,7 @@ def create_app(sessions: sessionmaker, sync: DoorSync, run_sync_thread: bool = T
 
     app = FastAPI(title="Mini access door", lifespan=lifespan)
     app.state.sessions = sessions
+    app.state.sync = sync
 
     @app.exception_handler(users.UserError)
     async def user_error(_request: Request, error: users.UserError) -> JSONResponse:
@@ -129,13 +130,7 @@ def app_from_environment() -> FastAPI:
     DOOR_TARGET            the door, as in the tests: "host:port" or a serial port (default 127.0.0.1:5020)
     DOOR_FRAMING           "tcp" (default) or "rtu", for host:port targets
     """
-    # The backend's own messages (e.g. "door sync: wrote 2 PIN slot(s)") in the container log. Not the
-    # door's: DoorClient logs every request, and the sync reads the door every second.
-    web_log = logging.getLogger("web")
-    web_log.setLevel(logging.INFO)
-    handler = logging.StreamHandler()
-    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
-    web_log.addHandler(handler)
+    _show_backend_messages()
     database_url = os.environ.get("DOOR_WEB_DATABASE_URL")
     if not database_url:
         raise RuntimeError("set DOOR_WEB_DATABASE_URL, e.g. postgresql+psycopg://door:door@127.0.0.1:5432/door")
@@ -143,3 +138,16 @@ def app_from_environment() -> FastAPI:
     framing = os.environ.get("DOOR_FRAMING", "tcp")
     sessions = open_database(database_url)
     return create_app(sessions, DoorSync(sessions, lambda: connect_to_target(target, framing)))
+
+
+def _show_backend_messages() -> None:
+    """The backend's own messages (e.g. "door sync: wrote 2 PIN slot(s)") in the container log. Not the
+    door's: DoorClient logs every request, and the sync reads the door every second. Only one handler,
+    however often the app is built: a second one would print every message twice."""
+    web_log = logging.getLogger("web")
+    web_log.setLevel(logging.INFO)
+    if not any(getattr(handler, "door_web", False) for handler in web_log.handlers):
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+        handler.door_web = True  # marks the handler as ours
+        web_log.addHandler(handler)

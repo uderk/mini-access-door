@@ -6,15 +6,19 @@ PINs into the door, also after the door lost them. These tests need PostgreSQL (
 
 from __future__ import annotations
 
+import logging
 import threading
 import time
 
 import pytest
+from fastapi.testclient import TestClient
 from pymodbus.exceptions import ModbusIOException
 from sqlalchemy.exc import OperationalError
 
 from door_master import DoorError, EventCode, State, registers
+from door_web import app as app_module
 from door_web import door_sync, users
+from door_web.app import create_app
 from door_web.database import NAME_MAX_LENGTH, open_database
 from door_web.door_sync import DoorSync
 
@@ -134,9 +138,12 @@ def test_a_pin_is_refused_when_all_door_slots_are_used(web_users):
     """A ninth PIN is refused when all eight door slots are used, but a user without a PIN is fine"""
     for number in range(registers.MAX_USERS):
         web_users.add_user(f"User {number}", pin=f"{1000 + number}")
+    before = web_users.users()
+    assert len(before) == registers.MAX_USERS and all(user["has_pin"] for user in before)  # all slots used
     response = web_users.try_add_user("Ninth", pin="9999")
     assert response.status_code == 409
     assert "slots are in use" in response.json()["detail"]
+    assert "Ninth" not in [user["name"] for user in web_users.users()]  # after: not saved
     assert web_users.add_user("Ninth")["has_pin"] is False
 
 
@@ -173,6 +180,7 @@ def test_two_users_cant_share_a_name(web_users):
 )
 def test_pin_must_be_exactly_four_digits(web_users, pin):
     """A PIN must be exactly four digits"""
+    assert web_users.users() == []  # before
     response = web_users.try_add_user("Anna", pin=pin)
     assert response.status_code == 422
     assert web_users.users() == []
@@ -185,6 +193,7 @@ def test_pin_must_be_exactly_four_digits(web_users, pin):
 )
 def test_name_must_be_1_to_40_characters(web_users, name):
     """A new user's name must have 1 to 40 characters"""
+    assert web_users.users() == []  # before
     response = web_users.try_add_user(name)
     assert response.status_code == 422
     assert web_users.users() == []
@@ -349,13 +358,19 @@ def fake_door():
 
 
 @pytest.fixture
-def background_sync(web_database, fake_door):
+def sessions(web_database):
+    """Database sessions on this test's database, for tests that build DoorSync or the app themselves."""
+    factory = open_database(web_database)
+    yield factory
+    factory.kw["bind"].dispose()
+
+
+@pytest.fixture
+def background_sync(sessions, fake_door):
     """The backend's sync thread on this test's database, every 50 ms, with the fake door. Not started yet."""
-    sessions = open_database(web_database)
     sync = DoorSync(sessions, fake_door.connect, interval_s=0.05)
     yield sync
     sync.stop()
-    sessions.kw["bind"].dispose()
 
 
 def wait_until(condition, timeout_s: float = 5.0) -> bool:
@@ -431,15 +446,13 @@ def test_a_broken_link_drops_the_connection_and_reconnects(start_web_backend, ba
 
 
 @pytest.fixture
-def slow_sync(web_database, fake_door):
+def slow_sync(sessions, fake_door):
     """The backend's sync thread on this test's database, syncing only once a minute, with the fake
     door reachable. Not started yet."""
     fake_door.reachable.set()
-    sessions = open_database(web_database)
     sync = DoorSync(sessions, fake_door.connect, interval_s=60)
     yield sync
     sync.stop()
-    sessions.kw["bind"].dispose()
 
 
 def test_a_change_reaches_the_door_right_away(start_web_backend, slow_sync, fake_door):
@@ -496,3 +509,77 @@ def test_a_failed_connection_is_closed_and_reported(monkeypatch):
     with pytest.raises(ConnectionError, match="simulator:5020"):
         door_sync.connect_to_target("simulator:5020")
     assert len(closed_clients) == 1  # the client was closed
+
+
+# ---- The backend as Docker runs it -------------------------------------------------------
+
+
+@pytest.fixture
+def built_apps():
+    """Apps built by a test through app_from_environment(); their database connections are closed after it."""
+    apps = []
+    yield apps
+    for app in apps:
+        app.state.sessions.kw["bind"].dispose()
+
+
+def sync_thread_running() -> bool:
+    return any(thread.name == "door-sync" and thread.is_alive() for thread in threading.enumerate())
+
+
+def test_the_running_backend_starts_and_stops_its_sync_thread(sessions, background_sync, fake_door):
+    """The backend starts syncing the door when it starts, and stops when it stops"""
+    fake_door.reachable.set()
+    app = create_app(sessions, background_sync)  # as Docker runs it: with its own sync thread
+    assert not sync_thread_running()  # before the start
+    with TestClient(app):
+        assert wait_until(lambda: background_sync.status.syncs > 0)  # started: it has synced
+        assert sync_thread_running()
+    assert not sync_thread_running()  # after the stop
+
+
+def test_building_the_backend_twice_shows_its_messages_once(monkeypatch, web_database, built_apps):
+    """Building the backend again doesn't make it print every message twice"""
+    monkeypatch.setenv("DOOR_WEB_DATABASE_URL", web_database)
+    built_apps.append(app_module.app_from_environment())
+    ours = [handler for handler in logging.getLogger("web").handlers if getattr(handler, "door_web", False)]
+    assert len(ours) == 1  # before the second build
+    built_apps.append(app_module.app_from_environment())
+    ours = [handler for handler in logging.getLogger("web").handlers if getattr(handler, "door_web", False)]
+    assert len(ours) == 1  # after: still one
+
+
+def test_the_backend_needs_a_database_address(monkeypatch):
+    """Without a database address the backend refuses to start and says what to set"""
+    monkeypatch.delenv("DOOR_WEB_DATABASE_URL", raising=False)
+    with pytest.raises(RuntimeError, match="DOOR_WEB_DATABASE_URL"):
+        app_module.app_from_environment()
+
+
+@pytest.mark.parametrize(
+    ("environment", "door"),
+    [
+        ({}, ("127.0.0.1:5020", "tcp")),
+        ({"DOOR_TARGET": "simulator:5020", "DOOR_FRAMING": "rtu"}, ("simulator:5020", "rtu")),
+    ],
+    ids=["defaults", "door from the environment"],
+)
+def test_the_backend_reads_its_door_from_the_environment(monkeypatch, web_database, built_apps, environment, door):
+    """The backend connects to the door named by its environment, or to the local simulator by default"""
+    monkeypatch.setenv("DOOR_WEB_DATABASE_URL", web_database)
+    monkeypatch.delenv("DOOR_TARGET", raising=False)
+    monkeypatch.delenv("DOOR_FRAMING", raising=False)
+    for name, value in environment.items():
+        monkeypatch.setenv(name, value)
+    asked_for = []
+
+    def recording_connect(target, framing):
+        asked_for.append((target, framing))
+        raise ConnectionError("not connecting in this test")
+
+    monkeypatch.setattr(app_module, "connect_to_target", recording_connect)
+    app = app_module.app_from_environment()
+    built_apps.append(app)
+    with pytest.raises(ConnectionError):
+        app.state.sync.sync_once()
+    assert asked_for == [door]
