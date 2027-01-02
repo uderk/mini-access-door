@@ -106,6 +106,29 @@ bool doorContactOpen() { return digitalRead(kDoorSensorPin) == HIGH; }
 // The servo angle for the current lock state.
 int lockAngle() { return controller.lockEngaged() ? kLockedAngle : kOpenAngle; }
 
+// Passes the door sensor to the door logic, debounced, and only when it changes: so the door-sensor
+// test hook keeps working until the physical sensor really moves.
+void readDoorSensor() {
+  const uint32_t nowMs = millis();
+  const bool open = doorContactOpen();
+  if (open != doorOpenReading) {
+    doorOpenReading = open;
+    doorReadingSinceMs = nowMs;
+  } else if (open != doorOpenReported && nowMs - doorReadingSinceMs >= kDoorDebounceMs) {
+    doorOpenReported = open;
+    controller.setDoorOpen(open, nowMs);
+  }
+}
+
+// Moves the servo when the lock state changes (and only then, so it isn't sent the same angle again).
+void driveLock() {
+  const int angle = lockAngle();
+  if (angle != servoAngle) {
+    lockServo.write(angle);
+    servoAngle = angle;
+  }
+}
+
 }  // namespace
 
 void setup() {
@@ -127,32 +150,6 @@ void setup() {
   doorOpenReported = doorOpenReading;
   controller.setDoorOpen(doorOpenReported, millis());
 }
-
-namespace {
-
-// Passes the door sensor to the door logic, debounced, and only when it changes: so the door-sensor
-// test hook keeps working until the physical sensor really moves.
-void readDoorSensor() {
-  const bool open = doorContactOpen();
-  if (open != doorOpenReading) {
-    doorOpenReading = open;
-    doorReadingSinceMs = millis();
-  } else if (open != doorOpenReported && millis() - doorReadingSinceMs >= kDoorDebounceMs) {
-    doorOpenReported = open;
-    controller.setDoorOpen(open, millis());
-  }
-}
-
-// Moves the servo when the lock state changes (and only then, so it isn't sent the same angle again).
-void driveLock() {
-  const int angle = lockAngle();
-  if (angle != servoAngle) {
-    lockServo.write(angle);
-    servoAngle = angle;
-  }
-}
-
-}  // namespace
 
 void loop() {
   while (Serial.available() > 0) {
