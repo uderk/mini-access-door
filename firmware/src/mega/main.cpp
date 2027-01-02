@@ -31,7 +31,6 @@
 #include <Keypad.h>
 #include <LiquidCrystal_I2C.h>
 #include <Servo.h>
-#include <Wire.h>
 #include <string.h>
 
 #include "DoorController.h"
@@ -79,8 +78,9 @@ Servo lockServo;
 
 const uint8_t kLcdAddress = 0x27;  // the usual address of a PCF8574 backpack, and Wokwi's default
 const uint8_t kLcdColumns = 16;
-LiquidCrystal_I2C lcd(kLcdAddress, kLcdColumns, 2);
-const char* lcdShown[2] = {nullptr, nullptr};  // the text on each line (texts are string literals)
+const uint8_t kLcdRows = 2;
+LiquidCrystal_I2C lcd(kLcdAddress, kLcdColumns, kLcdRows);
+const char* lcdShown[kLcdRows] = {nullptr, nullptr};  // the text on each line (texts are string literals)
 int servoAngle = -1;  // the angle last sent to the servo (-1: none yet)
 
 // The door sensor, debounced: a new reading counts once it has been stable for kDoorDebounceMs.
@@ -184,8 +184,9 @@ void setup() {
   servoAngle = lockAngle();
   lockServo.write(servoAngle);
   lockServo.attach(kServoPin);
-  lcd.init();              // also starts the I2C bus (Wire)
-  Wire.setClock(400000);   // fast mode: a line takes a few ms instead of ~30 at the default 100 kHz
+  // Also starts the I2C bus (Wire) at its default 100 kHz, the most the backpack's PCF8574 is rated
+  // for. A line then takes about 20 ms: fine, because showLine() writes only when the text changes.
+  lcd.init();
   lcd.backlight();
 #ifdef DOOR_START_PIN
   static_assert(DOOR_START_PIN <= door::kMaxPin, "DOOR_START_PIN must be 0..9999");
