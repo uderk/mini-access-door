@@ -8,7 +8,12 @@ In the running backend a background thread syncs every `interval_s` and right af
 The tests call sync_once() themselves, so they don't wait for a thread.
 
 The backend is the door's only Modbus master: a serial port (Wokwi, the Mega) allows one client.
-One lock keeps the thread and the API from using the connection at the same time.
+Only DoorSync uses the connection today; its lock keeps sync_once() and stop() apart. An API
+endpoint that talks to the door later must take the same lock.
+
+The connection is dropped only when the link itself failed (no answer, or it can't connect).
+When the door answered with a Modbus exception, the link is fine and stays open: reopening a
+serial port resets the Mega (DTR), and the reset would wipe its PINs again.
 """
 
 from __future__ import annotations
@@ -19,9 +24,10 @@ import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from pymodbus.exceptions import ConnectionException, ModbusIOException
 from sqlalchemy.orm import sessionmaker
 
-from door_master import DoorClient
+from door_master import DoorClient, DoorError
 from door_master.targets import is_serial_target
 
 from .users import door_pins
@@ -45,8 +51,16 @@ def connect_to_target(target: str, framing: str = "tcp") -> DoorClient:
         host, port = target.rsplit(":", 1)
         client = DoorClient(host, int(port), framing=framing)
     if not client.connect():
+        client.close()  # release whatever a half-done connect opened; DoorSync retries every second
         raise ConnectionError(f"cannot connect to the door at {target}")
     return client
+
+
+def _link_failed(error: Exception) -> bool:
+    """True when the connection itself is broken, False when the door answered with a refusal."""
+    if isinstance(error, DoorError):
+        return error.exception_code is None  # with a Modbus exception code, the door did answer
+    return isinstance(error, ConnectionException | ModbusIOException | OSError)
 
 
 class DoorSync:
@@ -63,9 +77,14 @@ class DoorSync:
 
     def sync_once(self) -> int:
         """Brings the door's PIN slots in line with the database; returns how many slots it wrote.
-        Connects first if needed. On a connection error it forgets the connection and raises."""
-        with self._sessions() as session:
-            wanted = door_pins(session)
+        Connects first if needed. It raises on any error and records it in status.last_error; only a
+        broken link also drops the connection."""
+        try:
+            with self._sessions() as session:
+                wanted = door_pins(session)
+        except Exception as error:  # the database is unreachable: the door connection is fine
+            self.status.last_error = f"database: {error}"
+            raise
         with self._lock:
             try:
                 if self._door is None:
@@ -77,7 +96,9 @@ class DoorSync:
                         self._door.set_pin(slot, pin)
                         written += 1
             except Exception as error:
-                self._forget_connection(error)
+                self.status.last_error = str(error) or type(error).__name__
+                if _link_failed(error):
+                    self._forget_connection()
                 raise
         self.status.syncs += 1
         self.status.slots_written += written
@@ -113,9 +134,8 @@ class DoorSync:
             self._wake_up.wait(self._interval_s)
             self._wake_up.clear()
 
-    def _forget_connection(self, error: Exception) -> None:
+    def _forget_connection(self) -> None:
         self.status.connected = False
-        self.status.last_error = str(error) or type(error).__name__
         if self._door is not None:
             with contextlib.suppress(Exception):  # closing a broken connection may fail too; it is dropped anyway
                 self._door.close()

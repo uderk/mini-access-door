@@ -6,6 +6,7 @@ These functions only change the database. DoorSync then brings the door in line.
 from __future__ import annotations
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from door_master import registers
@@ -44,7 +45,7 @@ def create_user(session: Session, name: str, role: Role, pin: str | None) -> Use
     session.add(user)
     if pin is not None:
         _give_pin(session, user, pin)
-    session.commit()
+    _commit(session)
     return user
 
 
@@ -61,7 +62,7 @@ def update_user(session: Session, user_id: int, changes: dict) -> User:
             user.pin = user.slot = None
         else:
             _give_pin(session, user, changes["pin"])
-    session.commit()
+    _commit(session)
     return user
 
 
@@ -76,6 +77,17 @@ def door_pins(session: Session) -> list[int | None]:
     for user in session.scalars(select(User).where(User.slot.is_not(None))):
         pins[user.slot] = user.pin
     return pins
+
+
+def _commit(session: Session) -> None:
+    """Commits, turning a unique-constraint clash into a 409. The checks above run before the commit,
+    so two requests at the same time can both pass them; then the database refuses the second one.
+    It can't tell which rule clashed, so the message is general."""
+    try:
+        session.commit()
+    except IntegrityError as error:
+        session.rollback()
+        raise UserConflict("the name, PIN or door slot was just taken by another change: try again") from error
 
 
 def _check_name_is_free(session: Session, name: str) -> None:

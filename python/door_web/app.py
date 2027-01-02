@@ -24,7 +24,8 @@ from . import users
 from .database import NAME_MAX_LENGTH, Role, User, open_database
 from .door_sync import DoorSync, connect_to_target
 
-PIN_PATTERN = r"^\d{4}$"  # exactly 4 digits, as typed on the keypad: "0042" is allowed
+PIN_PATTERN = r"^[0-9]{4}$"  # exactly 4 digits 0-9, as typed on the keypad: "0042" is allowed
+# ([0-9], not \d: pydantic's \d also accepts other scripts' digits, like Arabic-Indic ones)
 
 
 class UserIn(BaseModel):

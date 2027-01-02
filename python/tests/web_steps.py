@@ -27,10 +27,14 @@ class WebSteps:
         return response.json()
 
     def change_user(self, user: dict, **changes) -> dict:
-        log.info("web: change %s: %s", user["name"], self._describe(changes))
-        response = self._http.patch(f"/api/users/{user['id']}", json=changes)
+        response = self.try_change_user(user, **changes)
         assert response.status_code == 200, f"changing {user['name']} was refused: {response.json()}"
-        return self._logged(response.json())
+        return response.json()
+
+    def get_user(self, user: dict) -> dict:
+        response = self.try_get_user(user["id"])
+        assert response.status_code == 200, f"{user['name']} was not found: {response.json()}"
+        return response.json()
 
     def remove_user(self, user: dict) -> None:
         log.info("web: remove user %s", user["name"])
@@ -41,6 +45,11 @@ class WebSteps:
         users = self._http.get("/api/users").json()
         log.info("web: users are %s", ", ".join(self._summary(user) for user in users) or "none")
         return users
+
+    def door_sync_status(self) -> dict:
+        status = self._http.get("/api/door/sync").json()
+        log.info("web: door sync status is %s", self._describe(status))
+        return status
 
     def sync_door(self) -> int:
         """One sync of the saved PINs into the door, as the backend's thread does every second."""
@@ -54,6 +63,20 @@ class WebSteps:
         log.info("web: add user %s", self._describe(body))
         response = self._http.post("/api/users", json=body)
         if response.status_code == 201:
+            self._logged(response.json())
+            return response
+        return self._answered(response)
+
+    def try_change_user(self, user: dict, **changes) -> Response:
+        log.info("web: change %s: %s", user["name"], self._describe(changes))
+        return self._answered(self._http.patch(f"/api/users/{user['id']}", json=changes))
+
+    def try_get_user(self, user_id: int) -> Response:
+        log.info("web: look up the user with id %d", user_id)
+        return self._answered(self._http.get(f"/api/users/{user_id}"))
+
+    def _answered(self, response: Response) -> Response:
+        if response.status_code == 200:
             self._logged(response.json())
         else:
             log.info("web: refused with %d: %s", response.status_code, response.json()["detail"])

@@ -10,8 +10,10 @@ import threading
 import time
 
 import pytest
+from sqlalchemy.exc import OperationalError
 
-from door_master import EventCode, registers
+from door_master import DoorError, EventCode, registers
+from door_web import users
 from door_web.database import open_database
 from door_web.door_sync import DoorSync
 
@@ -33,6 +35,7 @@ def test_saved_pin_is_written_into_the_door_and_opens_it(web, door):
 def test_pin_with_leading_zero_opens_the_door(web, door):
     """A saved PIN that starts with zero opens the door too"""
     bob = web.add_user("Bob", pin="0042")
+    assert door.get_pin(bob["slot"]) is None  # before: saved, not yet in the door
     web.sync_door()
     assert door.get_pin(bob["slot"]) == 42  # the door stores the number; the keypad needs 4 digits
     before = door.latest_event().seq
@@ -133,7 +136,8 @@ def test_a_freed_slot_is_given_to_the_next_pin(web_users):
     """A slot freed by a removed PIN is given to the next user with a PIN"""
     anna = web_users.add_user("Anna", pin="1234")
     web_users.add_user("Bob", pin="5678")
-    web_users.change_user(anna, pin=None)
+    assert anna["slot"] is not None  # before: Anna holds a slot
+    assert web_users.change_user(anna, pin=None)["slot"] is None  # after: her slot is free
     carol = web_users.add_user("Carol", pin="2468")
     assert carol["slot"] == anna["slot"]
 
@@ -156,8 +160,8 @@ def test_two_users_cant_share_a_name(web_users):
 
 @pytest.mark.parametrize(
     "pin",
-    ["123", "12345", "12a4", ""],
-    ids=["3 digits", "5 digits", "a letter", "empty"],
+    ["123", "12345", "12a4", "", "\u0660\u0660\u0664\u0662"],
+    ids=["3 digits", "5 digits", "a letter", "empty", "Arabic-Indic digits"],
 )
 def test_pin_must_be_exactly_four_digits(web_users, pin):
     """A PIN must be exactly four digits"""
@@ -175,6 +179,91 @@ def test_a_saved_pin_is_never_shown(web_users):
     assert "4711" not in str(listed)
 
 
+def test_a_user_can_be_looked_up(web_users):
+    """A saved user can be looked up on their own"""
+    anna = web_users.add_user("Anna", role="admin", pin="1234")
+    found = web_users.get_user(anna)
+    assert (found["name"], found["role"], found["has_pin"]) == ("Anna", "admin", True)
+
+
+def test_an_unknown_user_is_not_found(web_users):
+    """Looking up or changing a user who doesn't exist answers: not found"""
+    assert web_users.users() == []  # before: nobody is saved
+    assert web_users.try_get_user(4711).status_code == 404
+    assert web_users.try_change_user({"id": 4711, "name": "nobody"}, name="Anna").status_code == 404
+    assert web_users.users() == []  # after: nothing was created
+
+
+def test_a_user_can_be_renamed_and_given_another_role(web_users):
+    """A user can be renamed and given another role, and keeps their PIN"""
+    anna = web_users.add_user("Anna", pin="1234")
+    assert (anna["name"], anna["role"]) == ("Anna", "standard")  # before
+    web_users.change_user(anna, name="Anna Maria", role="admin")
+    changed = web_users.get_user(anna)
+    assert (changed["name"], changed["role"]) == ("Anna Maria", "admin")  # after
+    assert (changed["has_pin"], changed["slot"]) == (True, anna["slot"])
+
+
+@pytest.mark.parametrize("field", ["name", "role"], ids=["empty name", "empty role"])
+def test_name_and_role_cant_be_emptied(web_users, field):
+    """A user's name and role can't be emptied"""
+    anna = web_users.add_user("Anna")
+    response = web_users.try_change_user(anna, **{field: None})
+    assert response.status_code == 400
+    assert web_users.get_user(anna)[field] == anna[field]  # unchanged
+
+
+def test_renaming_to_a_taken_name_is_refused(web_users):
+    """A user can't be renamed to the name of another user"""
+    web_users.add_user("Anna")
+    bob = web_users.add_user("Bob")
+    response = web_users.try_change_user(bob, name="Anna")
+    assert response.status_code == 409
+    assert web_users.get_user(bob)["name"] == "Bob"  # unchanged
+
+
+def test_changing_to_a_taken_pin_is_refused(web_users):
+    """A user's PIN can't be changed to the PIN of another user"""
+    web_users.add_user("Anna", pin="1234")
+    bob = web_users.add_user("Bob", pin="5678")
+    response = web_users.try_change_user(bob, pin="1234")
+    assert response.status_code == 409
+    assert web_users.get_user(bob)["slot"] == bob["slot"]  # unchanged, still with his own PIN
+
+
+def test_giving_a_pin_is_refused_when_all_door_slots_are_used(web_users):
+    """A user without a PIN can't get one while all eight door slots are used"""
+    for number in range(registers.MAX_USERS):
+        web_users.add_user(f"User {number}", pin=f"{1000 + number}")
+    ninth = web_users.add_user("Ninth")
+    response = web_users.try_change_user(ninth, pin="9999")
+    assert response.status_code == 409
+    assert web_users.get_user(ninth)["has_pin"] is False  # unchanged
+
+
+def test_a_clash_found_only_by_the_database_answers_conflict(web_users, monkeypatch):
+    """Two changes at the same time that both take a name end in "conflict", not a server error"""
+    web_users.add_user("Anna")
+    # Two requests at the same time can both pass the name check before either commits. Skipping the
+    # check sets up the second request's situation: only the database's unique rule stops it.
+    monkeypatch.setattr(users, "_check_name_is_free", lambda session, name: None)
+    response = web_users.try_add_user("Anna")
+    assert response.status_code == 409
+    assert [user["name"] for user in web_users.users()] == ["Anna"]
+
+
+def test_sync_status_shows_the_door_connection(web, door):
+    """The backend shows whether it reaches the door and how many PIN slots it corrected"""
+    web.add_user("Anna", pin="1234")
+    before = web.door_sync_status()
+    assert (before["connected"], before["syncs"], before["slots_written"]) == (False, 0, 0)
+    web.sync_door()
+    after = web.door_sync_status()
+    assert (after["connected"], after["syncs"], after["slots_written"]) == (True, 1, 1)
+    assert after["last_error"] is None
+    assert door.get_pins().count(1234) == 1
+
+
 # ---- The background sync thread (a fake door, no device needed) ---------------------------
 
 
@@ -184,16 +273,21 @@ class FakeDoor:
     def __init__(self):
         self.pins: list[int | None] = [None] * registers.MAX_USERS
         self.reachable = threading.Event()
+        self.connects = 0
+        self.refuse_writes = False  # answer every write with a Modbus exception, like a door that says no
 
     def connect(self) -> FakeDoor:
         if not self.reachable.is_set():
             raise ConnectionError("the door is not reachable yet")
+        self.connects += 1
         return self
 
     def get_pins(self) -> list[int | None]:
         return list(self.pins)
 
     def set_pin(self, slot: int, pin: int | None) -> None:
+        if self.refuse_writes:
+            raise DoorError("write holding register refused", registers.ModbusExceptionCode.SERVER_DEVICE_FAILURE)
         self.pins[slot] = pin
 
     def close(self) -> None:
@@ -236,3 +330,33 @@ def test_background_sync_reaches_the_door_once_it_is_reachable(start_web_backend
     assert wait_until(lambda: background_sync.status.syncs > 0)
     assert background_sync.status.connected is True  # after
     assert fake_door.pins.count(1234) == 1
+
+
+def test_a_refused_write_keeps_the_connection(start_web_backend, background_sync, fake_door):
+    """When the door refuses a write, the backend reports it but keeps the connection open"""
+    start_web_backend().add_user("Anna", pin="1234")
+    fake_door.reachable.set()
+    fake_door.refuse_writes = True
+    with pytest.raises(DoorError):
+        background_sync.sync_once()
+    assert background_sync.status.connected is True  # the door answered, so the link is fine
+    assert "refused" in background_sync.status.last_error
+    fake_door.refuse_writes = False
+    background_sync.sync_once()
+    assert fake_door.connects == 1  # no reconnect (on the Mega, reopening the port resets the board)
+    assert fake_door.pins.count(1234) == 1
+
+
+def test_a_database_error_shows_in_the_sync_status(fake_door):
+    """When the database can't be reached, the sync status says so"""
+
+    def unreachable_database():
+        raise OperationalError("SELECT", {}, ConnectionError("connection refused"))
+
+    fake_door.reachable.set()
+    sync = DoorSync(unreachable_database, fake_door.connect)
+    assert sync.status.last_error is None  # before
+    with pytest.raises(OperationalError):
+        sync.sync_once()
+    assert sync.status.last_error.startswith("database:")  # after
+    assert fake_door.connects == 0  # the door was not touched
