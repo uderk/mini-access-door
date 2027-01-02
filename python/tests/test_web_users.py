@@ -515,8 +515,23 @@ def test_a_failed_connection_is_closed_and_reported(monkeypatch):
 
 
 @pytest.fixture
-def built_apps():
-    """Apps built by a test through app_from_environment(); their database connections are closed after it."""
+def web_logger_restored():
+    """app_from_environment() changes the process-wide "web" logger (its level, and a handler that
+    prints to the console). This puts both back after the test, so later tests in the same process
+    aren't affected (rule 11)."""
+    web_log = logging.getLogger("web")
+    level, handlers = web_log.level, list(web_log.handlers)
+    yield
+    for handler in web_log.handlers:
+        if handler not in handlers:
+            web_log.removeHandler(handler)
+    web_log.setLevel(level)
+
+
+@pytest.fixture
+def built_apps(web_logger_restored):
+    """Apps built by a test through app_from_environment(); their database connections are closed,
+    and the "web" logger is put back, after it."""
     apps = []
     yield apps
     for app in apps:
@@ -549,7 +564,7 @@ def test_building_the_backend_twice_shows_its_messages_once(monkeypatch, web_dat
     assert len(ours) == 1  # after: still one
 
 
-def test_the_backend_needs_a_database_address(monkeypatch):
+def test_the_backend_needs_a_database_address(monkeypatch, web_logger_restored):
     """Without a database address the backend refuses to start and says what to set"""
     monkeypatch.delenv("DOOR_WEB_DATABASE_URL", raising=False)
     with pytest.raises(RuntimeError, match="DOOR_WEB_DATABASE_URL"):
