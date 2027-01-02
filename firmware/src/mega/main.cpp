@@ -1,12 +1,18 @@
 // Stage B/C device firmware for the Arduino Mega 2560: the door logic from lib/door_core, served as
 // Modbus RTU on the USB serial port. Stage B runs it in Wokwi (env:wokwi), Stage C on the real board
 // (env:mega). Like the PC simulator (src/sim), this file is only the "adapter": serial port, framing,
-// clock, keypad and LEDs. The servo (lock) and the door sensor come later.
+// clock, keypad, LEDs, lock servo and door sensor.
 //
 // Wiring (the same in diagram.json for Wokwi and on the real board):
 //   4x4 keypad   rows on pins 22, 24, 26, 28; columns on pins 30, 32, 34, 36
 //   green LED    pin 8 (on while Unlocked), through a 220 ohm resistor
 //   red LED      pin 9 (on while LockedOut), through a 220 ohm resistor
+//   lock servo   signal on pin 10: 0 degrees = locked, 90 degrees = open
+//   door sensor  pin 11 with the internal pull-up: contact to GND = door closed, open contact =
+//                door open (like a reed switch on a real door; a slide switch in Wokwi)
+//                Wokwi quirk: the slide switch reads "open" at every start, whatever its position,
+//                until it is clicked once. So in Wokwi the door starts open: click the switch once
+//                to close it. The tests don't care: they set the door through the test hook.
 //
 // Framing: Modbus RTU has no length field. Most requests (function codes 1-6, 15, 16) still say their
 // length in their first bytes (modbus::rtuRequestLength: from byte 2, for 15 and 16 from byte 7), so
@@ -20,6 +26,7 @@
 // a reply. Masters that wait for each reply before the next request (like pymodbus) never do that.
 #include <Arduino.h>
 #include <Keypad.h>
+#include <Servo.h>
 
 #include "DoorController.h"
 #include "DoorModbusMap.h"
@@ -40,6 +47,12 @@ const uint32_t kSilenceMs = DOOR_RTU_SILENCE_MS;
 
 const uint8_t kGreenLedPin = 8;
 const uint8_t kRedLedPin = 9;
+const uint8_t kServoPin = 10;
+const uint8_t kDoorSensorPin = 11;
+
+const int kLockedAngle = 0;
+const int kOpenAngle = 90;
+const uint32_t kDoorDebounceMs = 20;  // a contact must be stable this long before it counts
 
 // The keypad's layout. A-D are not used by the door logic: keypad() ignores them.
 // keyLayout, rowPins and columnPins are not const on purpose: the Keypad library's constructor and
@@ -55,6 +68,14 @@ char keyLayout[kRows][kColumns] = {
 uint8_t rowPins[kRows] = {22, 24, 26, 28};
 uint8_t columnPins[kColumns] = {30, 32, 34, 36};
 Keypad keypad(makeKeymap(keyLayout), rowPins, columnPins, kRows, kColumns);
+
+Servo lockServo;
+int servoAngle = -1;  // the angle last sent to the servo (-1: none yet)
+
+// The door sensor, debounced: a new reading counts once it has been stable for kDoorDebounceMs.
+bool doorOpenReading = false;     // the last raw reading
+uint32_t doorReadingSinceMs = 0;  // since when the raw reading has been this value
+bool doorOpenReported = false;    // the last state passed to the door logic
 
 door::DoorController controller(0);
 door::DoorModbusMap map(controller, DOOR_SIM_HOOKS != 0);
@@ -79,13 +100,55 @@ void serveFrame() {
   frameTooLong = false;
 }
 
+// The door contact, raw: the pull-up makes an open contact read HIGH. The one place for this rule.
+bool doorContactOpen() { return digitalRead(kDoorSensorPin) == HIGH; }
+
+// The servo angle for the current lock state.
+int lockAngle() { return controller.lockEngaged() ? kLockedAngle : kOpenAngle; }
+
+// Passes the door sensor to the door logic, debounced, and only when it changes: so the door-sensor
+// test hook keeps working until the physical sensor really moves.
+void readDoorSensor() {
+  const uint32_t nowMs = millis();
+  const bool open = doorContactOpen();
+  if (open != doorOpenReading) {
+    doorOpenReading = open;
+    doorReadingSinceMs = nowMs;
+  } else if (open != doorOpenReported && nowMs - doorReadingSinceMs >= kDoorDebounceMs) {
+    doorOpenReported = open;
+    controller.setDoorOpen(open, nowMs);
+  }
+}
+
+// Moves the servo when the lock state changes (and only then, so it isn't sent the same angle again).
+void driveLock() {
+  const int angle = lockAngle();
+  if (angle != servoAngle) {
+    lockServo.write(angle);
+    servoAngle = angle;
+  }
+}
+
 }  // namespace
 
 void setup() {
   Serial.begin(kBaudRate);
   pinMode(kGreenLedPin, OUTPUT);
   pinMode(kRedLedPin, OUTPUT);
+  pinMode(kDoorSensorPin, INPUT_PULLUP);
   controller.reset(millis());  // the clock starts now
+  // The angle before attach(): attach() starts the pulses at once, and without an angle the Servo
+  // library would send 90 degrees (open) first, so the lock would twitch open at every start.
+  servoAngle = lockAngle();
+  lockServo.write(servoAngle);
+  lockServo.attach(kServoPin);
+#ifdef DOOR_START_PIN
+  static_assert(DOOR_START_PIN <= door::kMaxPin, "DOOR_START_PIN must be 0..9999");
+  controller.setPin(0, DOOR_START_PIN, millis());  // Wokwi build only: see platformio.ini
+#endif
+  doorOpenReading = doorContactOpen();
+  doorOpenReported = doorOpenReading;
+  controller.setDoorOpen(doorOpenReported, millis());
 }
 
 void loop() {
@@ -108,8 +171,10 @@ void loop() {
 
   const char key = keypad.getKey();  // 0 when no new key press (the library debounces)
   if (key != NO_KEY) controller.keypad(key, millis());
+  readDoorSensor();
 
   controller.tick(millis());
+  driveLock();
   digitalWrite(kGreenLedPin, controller.greenLed() ? HIGH : LOW);
   digitalWrite(kRedLedPin, controller.redLed() ? HIGH : LOW);
 }
