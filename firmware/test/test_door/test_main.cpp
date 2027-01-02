@@ -373,6 +373,9 @@ void test_forced_open_alarm_active_until_door_closes() {
   door.setDoorOpen(true, now);
   TEST_ASSERT_TRUE(door.forcedOpen());
   now += 10;
+  door.remoteUnlock(now);  // unlocking afterwards doesn't end the alarm: only closing does
+  TEST_ASSERT_TRUE(door.forcedOpen());
+  now += 10;
   door.setDoorOpen(false, now);
   TEST_ASSERT_FALSE(door.forcedOpen());
 }

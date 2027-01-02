@@ -13,7 +13,10 @@
 //                door open (like a reed switch on a real door; a slide switch in Wokwi)
 //                Wokwi quirk: the slide switch reads "open" at every start, whatever its position,
 //                until it is clicked once. So in Wokwi the door starts open: click the switch once
-//                to close it. The tests don't care: they set the door through the test hook.
+//                to close it. Until then the LCD shows FORCED OPEN! and the log has DOOR_FORCED_OPEN:
+//                the door reads open while locked. That is correct, not a bug (a real board powered up
+//                with the door open does the same). The tests don't care: they set the door through
+//                the test hook.
 //   LCD 16x2     I2C backpack at address 0x27: SDA pin 20, SCL pin 21. Line 1 the state, line 2
 //                the door (or its alarm).
 //
@@ -31,6 +34,7 @@
 #include <Keypad.h>
 #include <LiquidCrystal_I2C.h>
 #include <Servo.h>
+#include <Wire.h>
 #include <string.h>
 
 #include "DoorController.h"
@@ -187,6 +191,10 @@ void setup() {
   // Also starts the I2C bus (Wire) at its default 100 kHz, the most the backpack's PCF8574 is rated
   // for. A line then takes about 20 ms: fine, because showLine() writes only when the text changes.
   lcd.init();
+  // The AVR Wire library waits forever by default. A bus held low (a wiring fault on the real board)
+  // would then stop Modbus and the lock logic too: a display must never do that to a door. 25 ms
+  // per transfer at most, and reset the bus after a timeout.
+  Wire.setWireTimeout(25000, true);
   lcd.backlight();
 #ifdef DOOR_START_PIN
   static_assert(DOOR_START_PIN <= door::kMaxPin, "DOOR_START_PIN must be 0..9999");
