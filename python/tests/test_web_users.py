@@ -14,6 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pymodbus.exceptions import ModbusIOException
 from sqlalchemy.exc import OperationalError
+from web_steps import TEST_ADMIN_USERNAME
 
 from door_master import DoorError, EventCode, State, registers
 from door_web import app as app_module
@@ -21,6 +22,12 @@ from door_web import door_sync, users
 from door_web.app import create_app
 from door_web.database import NAME_MAX_LENGTH, open_database
 from door_web.door_sync import DoorSync
+
+
+def others(users: list[dict]) -> list[dict]:
+    """The users except the test admin that every test backend starts with."""
+    return [user for user in users if user["username"] != TEST_ADMIN_USERNAME]
+
 
 # ---- The door follows the saved users ---------------------------------------------------
 
@@ -103,7 +110,7 @@ def test_removed_pin_is_cleared_from_the_door_but_the_user_stays(web, door):
     web.sync_door()
     assert door.get_pin(anna["slot"]) is None  # after
     assert changed["has_pin"] is False and changed["slot"] is None
-    assert [user["name"] for user in web.users()] == ["Anna"]
+    assert [user["name"] for user in others(web.users())] == ["Anna"]
 
 
 def test_removed_user_pin_is_cleared_from_the_door(web, door):
@@ -114,7 +121,7 @@ def test_removed_user_pin_is_cleared_from_the_door(web, door):
     web.remove_user(anna)
     web.sync_door()
     assert door.get_pin(anna["slot"]) is None  # after
-    assert web.users() == []
+    assert others(web.users()) == []
 
 
 # ---- Rules about users (no door needed) ---------------------------------------------------
@@ -125,9 +132,9 @@ def test_users_survive_a_backend_restart(start_web_backend):
     first = start_web_backend()
     first.add_user("Anna", role="admin", pin="1234")
     first.add_user("Bob")
-    assert [user["name"] for user in first.users()] == ["Anna", "Bob"]  # before the restart
+    assert [user["name"] for user in others(first.users())] == ["Anna", "Bob"]  # before the restart
     restarted = start_web_backend()  # a new backend on the same database
-    users = restarted.users()
+    users = others(restarted.users())
     assert [(user["name"], user["role"], user["has_pin"]) for user in users] == [
         ("Anna", "admin", True),
         ("Bob", "standard", False),
@@ -138,12 +145,12 @@ def test_a_pin_is_refused_when_all_door_slots_are_used(web_users):
     """A ninth PIN is refused when all eight door slots are used, but a user without a PIN is fine"""
     for number in range(registers.MAX_USERS):
         web_users.add_user(f"User {number}", pin=f"{1000 + number}")
-    before = web_users.users()
+    before = others(web_users.users())
     assert len(before) == registers.MAX_USERS and all(user["has_pin"] for user in before)  # all slots used
     response = web_users.try_add_user("Ninth", pin="9999")
     assert response.status_code == 409
     assert "slots are in use" in response.json()["detail"]
-    assert "Ninth" not in [user["name"] for user in web_users.users()]  # after: not saved
+    assert "Ninth" not in [user["name"] for user in others(web_users.users())]  # after: not saved
     assert web_users.add_user("Ninth")["has_pin"] is False
 
 
@@ -162,7 +169,7 @@ def test_two_users_cant_share_a_pin(web_users):
     web_users.add_user("Anna", pin="1234")
     response = web_users.try_add_user("Bob", pin="1234")
     assert response.status_code == 409
-    assert [user["name"] for user in web_users.users()] == ["Anna"]
+    assert [user["name"] for user in others(web_users.users())] == ["Anna"]
 
 
 def test_two_users_cant_share_a_name(web_users):
@@ -170,7 +177,7 @@ def test_two_users_cant_share_a_name(web_users):
     web_users.add_user("Anna")
     response = web_users.try_add_user("Anna", pin="1234")
     assert response.status_code == 409
-    assert len(web_users.users()) == 1
+    assert len(others(web_users.users())) == 1
 
 
 @pytest.mark.parametrize(
@@ -180,10 +187,10 @@ def test_two_users_cant_share_a_name(web_users):
 )
 def test_pin_must_be_exactly_four_digits(web_users, pin):
     """A PIN must be exactly four digits"""
-    assert web_users.users() == []  # before
+    assert others(web_users.users()) == []  # before
     response = web_users.try_add_user("Anna", pin=pin)
     assert response.status_code == 422
-    assert web_users.users() == []
+    assert others(web_users.users()) == []
 
 
 @pytest.mark.parametrize(
@@ -193,10 +200,10 @@ def test_pin_must_be_exactly_four_digits(web_users, pin):
 )
 def test_name_must_be_1_to_40_characters(web_users, name):
     """A new user's name must have 1 to 40 characters"""
-    assert web_users.users() == []  # before
+    assert others(web_users.users()) == []  # before
     response = web_users.try_add_user(name)
     assert response.status_code == 422
-    assert web_users.users() == []
+    assert others(web_users.users()) == []
 
 
 @pytest.mark.parametrize(
@@ -216,7 +223,7 @@ def test_a_saved_pin_is_never_shown(web_users):
     """A saved PIN is never shown again: the backend only says whether a user has one"""
     anna = web_users.add_user("Anna", pin="4711")
     assert "pin" not in anna and anna["has_pin"] is True
-    listed = web_users.users()
+    listed = others(web_users.users())
     assert "pin" not in listed[0]
     assert "4711" not in str(listed)
 
@@ -230,11 +237,11 @@ def test_a_user_can_be_looked_up(web_users):
 
 def test_an_unknown_user_is_not_found(web_users):
     """Looking up, changing or removing a user who doesn't exist answers: not found"""
-    assert web_users.users() == []  # before: nobody is saved
+    assert others(web_users.users()) == []  # before: nobody is saved
     assert web_users.try_get_user(4711).status_code == 404
     assert web_users.try_change_user({"id": 4711, "name": "nobody"}, name="Anna").status_code == 404
     assert web_users.try_remove_user({"id": 4711, "name": "nobody"}).status_code == 404
-    assert web_users.users() == []  # after: nothing was created
+    assert others(web_users.users()) == []  # after: nothing was created
 
 
 def test_a_user_can_be_renamed_and_given_another_role(web_users):
@@ -294,7 +301,7 @@ def test_a_clash_found_only_by_the_database_answers_conflict(web_users, monkeypa
     monkeypatch.setattr(users, "_check_name_is_free", lambda session, name: None)
     response = web_users.try_add_user("Anna", pin=pin)
     assert response.status_code == 409
-    assert [(user["name"], user["has_pin"]) for user in web_users.users()] == [("Anna", False)]
+    assert [(user["name"], user["has_pin"]) for user in others(web_users.users())] == [("Anna", False)]
 
 
 def test_a_rename_clash_found_only_by_the_database_answers_conflict(web_users, monkeypatch):
@@ -512,30 +519,6 @@ def test_a_failed_connection_is_closed_and_reported(monkeypatch):
 
 
 # ---- The backend as Docker runs it -------------------------------------------------------
-
-
-@pytest.fixture
-def web_logger_restored():
-    """app_from_environment() changes the process-wide "web" logger (its level, and a handler that
-    prints to the console). This puts both back after the test, so later tests in the same process
-    aren't affected (rule 11)."""
-    web_log = logging.getLogger("web")
-    level, handlers = web_log.level, list(web_log.handlers)
-    yield
-    for handler in web_log.handlers:
-        if handler not in handlers:
-            web_log.removeHandler(handler)
-    web_log.setLevel(level)
-
-
-@pytest.fixture
-def built_apps(web_logger_restored):
-    """Apps built by a test through app_from_environment(); their database connections are closed,
-    and the "web" logger is put back, after it."""
-    apps = []
-    yield apps
-    for app in apps:
-        app.state.sessions.kw["bind"].dispose()
 
 
 def sync_thread_running() -> bool:

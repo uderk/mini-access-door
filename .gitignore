@@ -4,3 +4,5 @@ python/reports/
 __pycache__/
 .pytest_cache/
 .hypothesis/
+# Local settings for docker compose, e.g. the first admin's password: never committed (see .env.example)
+.env

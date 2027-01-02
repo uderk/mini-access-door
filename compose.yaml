@@ -4,8 +4,8 @@
 #   simulator the PC door simulator (Stage A) as the default door
 #   backend   the web API (FastAPI) and the PIN sync to the door: http://localhost:8000/docs
 #
-# For development and tests only: the password below is not a secret. Every port listens on
-# localhost only. To use Wokwi or the real board instead of the simulator, set DOOR_TARGET on the
+# For development and tests only: the database password below is not a secret. Every port listens
+# on localhost only. To use Wokwi or the real board instead of the simulator, set DOOR_TARGET on the
 # backend (e.g. rfc2217://host.docker.internal:4000 for Wokwi on this PC).
 name: mini-access-door
 
@@ -46,6 +46,10 @@ services:
     environment:
       DOOR_WEB_DATABASE_URL: postgresql+psycopg://door:door@db:5432/door
       DOOR_TARGET: simulator:5020
+      # The first admin, used only while no admin can log in. Set both in a local .env file next to
+      # this one (copy .env.example): .env is never committed, so the password stays on this PC.
+      DOOR_WEB_FIRST_ADMIN: ${DOOR_WEB_FIRST_ADMIN:-}
+      DOOR_WEB_FIRST_PASSWORD: ${DOOR_WEB_FIRST_PASSWORD:-}
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
