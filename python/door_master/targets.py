@@ -1,5 +1,6 @@
-"""What kind of device DOOR_TARGET names. A plain module, not a test file: conftest.py uses it,
-and test_fixtures.py tests it (a conftest is loaded by pytest and shouldn't be imported by tests).
+"""What kind of device a target string (DOOR_TARGET) names.
+
+Used by the test fixtures and by the web backend, which connect to the same kinds of targets.
 """
 
 from __future__ import annotations

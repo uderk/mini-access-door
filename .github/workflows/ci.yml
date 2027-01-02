@@ -4,6 +4,7 @@
 #                          └──> 3 C++ unit tests ───┘
 #
 #   0 Static checks  (runs alongside, needs nothing: ruff for Python, cppcheck for C++)
+#   5 Docker images  (runs alongside: builds the images of compose.yaml, so a broken Dockerfile shows)
 #
 # Each stage is a job on a fresh machine. Stages 2 and 3 run in parallel.
 # The simulator built in stage 2 is passed to stage 4 as an artifact, so the
@@ -128,8 +129,22 @@ jobs:
       fail-fast: false
       matrix:
         framing: [tcp, rtu]
+    # PostgreSQL for the web backend's tests (test_web_users.py): each test creates its own database.
+    # In CI they fail instead of being skipped when it isn't reachable (conftest.py checks CI).
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: door
+          POSTGRES_PASSWORD: door
+          POSTGRES_DB: door
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U door -d door" --health-interval 2s --health-timeout 3s --health-retries 15
     env:
       DOOR_FRAMING: ${{ matrix.framing }}
+      DOOR_WEB_TEST_DATABASE_URL: postgresql+psycopg://door:door@127.0.0.1:5432/door
     steps:
       - name: Check out the code
         uses: actions/checkout@v5
@@ -138,7 +153,9 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
-          cache-dependency-path: python/requirements.txt
+          cache-dependency-path: |
+            python/requirements.txt
+            python/requirements-web.txt
       - name: Install test dependencies
         working-directory: python
         run: pip install -r requirements.txt
@@ -159,3 +176,13 @@ jobs:
           name: test-report-${{ matrix.framing }}
           path: python/reports/report.html
           if-no-files-found: ignore
+
+  docker-images:
+    name: 5 · Docker images
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v5
+      - name: Build the images of compose.yaml (simulator, backend)
+        run: docker compose build

@@ -1,0 +1,52 @@
+# The access management system, started with:  docker compose up --build
+#
+#   db        PostgreSQL: the saved users (the source of truth for the door's PINs)
+#   simulator the PC door simulator (Stage A) as the default door
+#   backend   the web API (FastAPI) and the PIN sync to the door: http://localhost:8000/docs
+#
+# For development and tests only: the password below is not a secret. Every port listens on
+# localhost only. To use Wokwi or the real board instead of the simulator, set DOOR_TARGET on the
+# backend (e.g. rfc2217://host.docker.internal:4000 for Wokwi on this PC).
+name: mini-access-door
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: door
+      POSTGRES_PASSWORD: door
+      POSTGRES_DB: door
+    ports:
+      - "127.0.0.1:5432:5432"  # the tests create their own databases here
+    volumes:
+      - db-data:/var/lib/postgresql/data  # the users survive "docker compose down"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U door -d door"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  simulator:
+    build:
+      context: .
+      dockerfile: docker/simulator.Dockerfile
+    ports:
+      - "127.0.0.1:5020:5020"
+
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    environment:
+      DOOR_WEB_DATABASE_URL: postgresql+psycopg://door:door@db:5432/door
+      DOOR_TARGET: simulator:5020
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      simulator:
+        condition: service_started
+
+volumes:
+  db-data:
