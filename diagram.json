@@ -10,7 +10,8 @@
     { "type": "wokwi-resistor", "id": "r_green", "top": -40, "left": 140, "rotate": 90, "attrs": { "value": "220" } },
     { "type": "wokwi-resistor", "id": "r_red", "top": -40, "left": 200, "rotate": 90, "attrs": { "value": "220" } },
     { "type": "wokwi-servo", "id": "lock", "top": -100, "left": 330, "attrs": { "hornColor": "#888" } },
-    { "type": "wokwi-slide-switch", "id": "door", "top": 230, "left": 120, "attrs": {} }
+    { "type": "wokwi-slide-switch", "id": "door", "top": 230, "left": 120, "attrs": {} },
+    { "type": "wokwi-lcd1602", "id": "lcd", "top": 240, "left": 260, "attrs": { "pins": "i2c" } }
   ],
   "connections": [
     ["keypad:R1", "mega:22", "orange", []],
@@ -31,7 +32,11 @@
     ["lock:V+", "mega:5V", "red", []],
     ["lock:GND", "mega:GND.2", "black", []],
     ["door:2", "mega:11", "blue", []],
-    ["door:1", "mega:GND.2", "black", []]
+    ["door:1", "mega:GND.2", "black", []],
+    ["lcd:GND", "mega:GND.3", "black", []],
+    ["lcd:VCC", "mega:5V", "red", []],
+    ["lcd:SDA", "mega:20", "green", []],
+    ["lcd:SCL", "mega:21", "blue", []]
   ],
   "dependencies": {}
 }

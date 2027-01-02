@@ -367,6 +367,46 @@ void test_held_open_reported_once() {
   TEST_ASSERT_EQUAL_UINT16(seq, door.eventSeq());  // no duplicate alarm
 }
 
+void test_forced_open_alarm_active_until_door_closes() {
+  uint32_t now = 0;
+  DoorController door(now);
+  door.setDoorOpen(true, now);
+  TEST_ASSERT_TRUE(door.forcedOpen());
+  now += 10;
+  door.remoteUnlock(now);  // unlocking afterwards doesn't end the alarm: only closing does
+  TEST_ASSERT_TRUE(door.forcedOpen());
+  now += 10;
+  door.setDoorOpen(false, now);
+  TEST_ASSERT_FALSE(door.forcedOpen());
+}
+
+void test_no_forced_open_alarm_when_relocked_while_open() {
+  uint32_t now = 0;
+  DoorController door(now);
+  door.remoteUnlock(now);
+  door.setDoorOpen(true, now);
+  now += 5000;  // the default unlock time: relocked, door still open
+  door.tick(now);
+  TEST_ASSERT_STATE(State::Locked, door.state());
+  TEST_ASSERT_FALSE(door.forcedOpen());  // opened with permission: not forced
+}
+
+void test_held_open_alarm_active_until_door_closes() {
+  uint32_t now = 0;
+  DoorController door(now);
+  door.remoteUnlock(now);
+  door.setDoorOpen(true, now);
+  now += 9999;  // 1 ms before the default held-open time of 10 s
+  door.tick(now);
+  TEST_ASSERT_FALSE(door.heldOpen());
+  now += 1;
+  door.tick(now);
+  TEST_ASSERT_TRUE(door.heldOpen());
+  now += 10;
+  door.setDoorOpen(false, now);
+  TEST_ASSERT_FALSE(door.heldOpen());
+}
+
 void test_config_validation() {
   const uint32_t now = 0;
   DoorController door(now);
@@ -444,6 +484,9 @@ int main(int argc, char** argv) {
   RUN_SELECTED(test_door_forced_open_when_opened_while_locked);
   RUN_SELECTED(test_no_forced_open_event_when_opened_while_unlocked);
   RUN_SELECTED(test_held_open_reported_once);
+  RUN_SELECTED(test_forced_open_alarm_active_until_door_closes);
+  RUN_SELECTED(test_no_forced_open_alarm_when_relocked_while_open);
+  RUN_SELECTED(test_held_open_alarm_active_until_door_closes);
   RUN_SELECTED(test_config_validation);
   RUN_SELECTED(test_event_window_keeps_newest_events);
   RUN_SELECTED(test_timers_survive_millis_wraparound);
