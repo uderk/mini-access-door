@@ -256,12 +256,13 @@ def web_database():
 
 @pytest.fixture
 def start_web_backend(web_database):
-    """Returns start(door=None): a backend on this test's database, as the running one would be,
-    but without its sync thread: the tests sync with WebSteps.sync_door(). Starting it twice is
-    like restarting the backend. Everything started is stopped after the test."""
+    """Returns start(door=None, sync=None): a backend on this test's database, as the running one
+    would be, but without its sync thread: the tests sync with WebSteps.sync_door(). A test can pass
+    its own DoorSync instead, e.g. a running one. Starting it twice is like restarting the backend.
+    Everything started is stopped after the test."""
     started = []
 
-    def start(door: DoorClient | None = None) -> WebSteps:
+    def start(door: DoorClient | None = None, sync: DoorSync | None = None) -> WebSteps:
         sessions = open_database(web_database)
 
         def connect() -> DoorClient:
@@ -269,7 +270,7 @@ def start_web_backend(web_database):
                 raise ConnectionError("this test has no door")
             return door
 
-        sync = DoorSync(sessions, connect)
+        sync = sync or DoorSync(sessions, connect)
         http = TestClient(create_app(sessions, sync, run_sync_thread=False))
         http.__enter__()  # runs the app's startup; __exit__ below runs its shutdown
         started.append((http, sessions))

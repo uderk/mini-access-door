@@ -13,8 +13,8 @@ import pytest
 from pymodbus.exceptions import ModbusIOException
 from sqlalchemy.exc import OperationalError
 
-from door_master import DoorError, EventCode, registers
-from door_web import users
+from door_master import DoorError, EventCode, State, registers
+from door_web import door_sync, users
 from door_web.database import NAME_MAX_LENGTH, open_database
 from door_web.door_sync import DoorSync
 
@@ -27,8 +27,11 @@ def test_saved_pin_is_written_into_the_door_and_opens_it(web, door):
     anna = web.add_user("Anna", pin="1234")
     web.sync_door()
     assert door.get_pin(anna["slot"]) == 1234  # after
+    door.set_config("unlock_time_s", 3)  # not FAST_CONFIG's 1 s: the UNLOCKED check must not race the relock
+    assert door.state() == State.LOCKED  # before the PIN
     before = door.latest_event().seq
     door.enter_pin("1234")
+    assert door.state() == State.UNLOCKED  # after: the door opened
     decisions = [event for event in door.events(since=before) if event.code == EventCode.ACCESS_GRANTED]
     assert [event.data for event in decisions] == [anna["slot"]]  # granted, for Anna's slot
 
@@ -39,8 +42,11 @@ def test_pin_with_leading_zero_opens_the_door(web, door):
     assert door.get_pin(bob["slot"]) is None  # before: saved, not yet in the door
     web.sync_door()
     assert door.get_pin(bob["slot"]) == 42  # the door stores the number; the keypad needs 4 digits
+    door.set_config("unlock_time_s", 3)  # not FAST_CONFIG's 1 s: the UNLOCKED check must not race the relock
+    assert door.state() == State.LOCKED  # before the PIN
     before = door.latest_event().seq
     door.enter_pin("0042")
+    assert door.state() == State.UNLOCKED  # after: the door opened
     assert EventCode.ACCESS_GRANTED in [event.code for event in door.events(since=before)]
 
 
@@ -182,6 +188,19 @@ def test_name_must_be_1_to_40_characters(web_users, name):
     response = web_users.try_add_user(name)
     assert response.status_code == 422
     assert web_users.users() == []
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["", "x" * (NAME_MAX_LENGTH + 1)],
+    ids=["empty name", f"{NAME_MAX_LENGTH + 1} characters"],
+)
+def test_a_new_name_must_be_1_to_40_characters(web_users, name):
+    """A user can only be renamed to a name of 1 to 40 characters"""
+    anna = web_users.add_user("Anna")
+    response = web_users.try_change_user(anna, name=name)
+    assert response.status_code == 422
+    assert web_users.get_user(anna)["name"] == "Anna"  # unchanged
 
 
 def test_a_saved_pin_is_never_shown(web_users):
@@ -367,11 +386,13 @@ def test_a_refused_write_keeps_the_connection(start_web_backend, background_sync
     start_web_backend().add_user("Anna", pin="1234")
     fake_door.reachable.set()
     fake_door.refuse_writes = True
+    assert (background_sync.status.connected, background_sync.status.last_error) == (False, None)  # before
     with pytest.raises(DoorError):
         background_sync.sync_once()
-    assert background_sync.status.connected is True  # the door answered, so the link is fine
+    assert background_sync.status.connected is True  # after: the door answered, so the link is fine
     assert "refused" in background_sync.status.last_error
     fake_door.refuse_writes = False
+    assert fake_door.pins.count(1234) == 0  # before the next sync: the refused PIN isn't there
     background_sync.sync_once()
     assert fake_door.connects == 1  # no reconnect (on the Mega, reopening the port resets the board)
     assert fake_door.pins.count(1234) == 1
@@ -407,3 +428,71 @@ def test_a_broken_link_drops_the_connection_and_reconnects(start_web_backend, ba
     background_sync.sync_once()
     assert (background_sync.status.connected, fake_door.connects) == (True, 2)  # a new connection
     assert fake_door.pins.count(1234) == 1
+
+
+@pytest.fixture
+def slow_sync(web_database, fake_door):
+    """The backend's sync thread on this test's database, syncing only once a minute, with the fake
+    door reachable. Not started yet."""
+    fake_door.reachable.set()
+    sessions = open_database(web_database)
+    sync = DoorSync(sessions, fake_door.connect, interval_s=60)
+    yield sync
+    sync.stop()
+    sessions.kw["bind"].dispose()
+
+
+def test_a_change_reaches_the_door_right_away(start_web_backend, slow_sync, fake_door):
+    """A saved change reaches the door right away, without waiting for the next regular sync"""
+    web = start_web_backend(sync=slow_sync)
+    slow_sync.start()
+    assert wait_until(lambda: slow_sync.status.syncs == 1)  # before: the first sync ran at the start
+    web.add_user("Anna", pin="1234")
+    assert wait_until(lambda: fake_door.pins.count(1234) == 1, timeout_s=5)  # after: well before the 60 s
+
+
+class RecordingClient:
+    """Stands in for DoorClient in connect_to_target: records how it was made, and closed."""
+
+    connects = True  # what connect() answers
+
+    def __init__(self, host=None, port=None, framing="tcp", serial_url=None):
+        self.made_with = {"host": host, "port": port, "framing": framing, "serial_url": serial_url}
+        self.closed = False
+
+    def connect(self) -> bool:
+        return self.connects
+
+    def close(self) -> None:
+        self.closed = True
+
+
+@pytest.mark.parametrize(
+    ("target", "made_with"),
+    [
+        ("simulator:5020", {"host": "simulator", "port": 5020, "framing": "rtu", "serial_url": None}),
+        (
+            "rfc2217://localhost:4000",
+            {"host": None, "port": None, "framing": "tcp", "serial_url": "rfc2217://localhost:4000"},
+        ),
+        ("COM3", {"host": None, "port": None, "framing": "tcp", "serial_url": "COM3"}),
+    ],
+    ids=["host and port", "Wokwi serial URL", "serial port name"],
+)
+def test_the_backend_connects_to_the_kind_of_door_it_is_given(monkeypatch, target, made_with):
+    """The backend connects over TCP or a serial port, depending on the door it is given"""
+    monkeypatch.setattr(door_sync, "DoorClient", RecordingClient)
+    client = door_sync.connect_to_target(target, framing="rtu")
+    assert client.made_with == made_with
+    assert client.closed is False
+
+
+def test_a_failed_connection_is_closed_and_reported(monkeypatch):
+    """When the door can't be reached, the half-open connection is closed and the error says where"""
+    monkeypatch.setattr(door_sync, "DoorClient", RecordingClient)
+    monkeypatch.setattr(RecordingClient, "connects", False)
+    closed_clients = []
+    monkeypatch.setattr(RecordingClient, "close", lambda self: closed_clients.append(self))
+    with pytest.raises(ConnectionError, match="simulator:5020"):
+        door_sync.connect_to_target("simulator:5020")
+    assert len(closed_clients) == 1  # the client was closed
