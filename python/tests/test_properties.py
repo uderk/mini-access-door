@@ -59,6 +59,7 @@ def test_access_decision_found_after_a_relock(door):
     """
     door.set_config("unlock_time_s", 3)
     door.remote_unlock()  # no PINs enrolled: any PIN is wrong
+    assert door.state() == State.UNLOCKED  # before: the keypress must come while the door is unlocked
     before = door.latest_event().seq
     door.enter_pin("0000")
     door.wait_for(lambda: door.state() == State.LOCKED, timeout=5.0, what="door locks again")
