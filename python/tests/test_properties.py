@@ -10,7 +10,7 @@ calls reset_shared_door() from conftest.py; its docstring says what it doesn't r
 from hypothesis import assume, given, settings
 from hypothesis import strategies as st
 
-from door_master import EventCode, registers
+from door_master import EventCode, State, registers
 
 pins = st.integers(min_value=0, max_value=registers.MAX_PIN)
 slots = st.integers(min_value=0, max_value=registers.MAX_USERS - 1)
@@ -21,11 +21,47 @@ SETTINGS = settings(
 )
 
 
+# The events that report the keypad's decision on a PIN.
+ACCESS_DECISIONS = {EventCode.ACCESS_GRANTED, EventCode.ACCESS_DENIED, EventCode.DENIED_LOCKED_OUT}
+
+
 def try_pin(door, pin: int):
-    """Types the PIN and returns the resulting event as (code, data)."""
+    """Types the PIN and returns the access decision it caused, as (code, data).
+
+    The decision is looked up among the events since the keypress, not taken from the newest
+    event: other events can follow it before we read. reset_shared_door() leaves the door
+    UNLOCKED with FAST_CONFIG's 1 s unlock time, so a RELOCKED often comes right after the
+    decision when one request is retried (0.5 s on Wokwi).
+    """
+    before = door.latest_event().seq
     door.enter_pin(f"{pin:04d}")
-    event = door.latest_event()
-    return event.code, event.data
+    return access_decision(door, since=before)
+
+
+def access_decision(door, since: int):
+    """The first access decision after event `since`, as (code, data)."""
+    events = door.events(since=since)
+    for event in events:
+        if event.code in ACCESS_DECISIONS:
+            return event.code, event.data
+    listed = ", ".join(str(event) for event in events) or "none"
+    raise AssertionError(f"no access decision after event #{since}; events: {listed}")
+
+
+def test_access_decision_found_after_a_relock(shared_door, reset_shared_door):
+    """The lookup that try_pin uses finds the decision even when a RELOCKED came after it
+
+    This is what broke the old try_pin, which read only the newest event: on Wokwi, one
+    retried request let the 1 s unlock time run out between the keypress and the read.
+    Here the relock is made to happen on purpose, so the check doesn't depend on luck.
+    """
+    reset_shared_door()  # no PINs, door UNLOCKED, relocks after 1 s
+    before = shared_door.latest_event().seq
+    shared_door.enter_pin("0000")
+    shared_door.wait_for(lambda: shared_door.state() == State.LOCKED, what="door relocks")
+    assert shared_door.latest_event().code == EventCode.RELOCKED  # the situation of the flaky failure
+    code, _ = access_decision(shared_door, since=before)
+    assert code == EventCode.ACCESS_DENIED
 
 
 @SETTINGS
