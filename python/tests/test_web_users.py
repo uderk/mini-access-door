@@ -10,11 +10,12 @@ import threading
 import time
 
 import pytest
+from pymodbus.exceptions import ModbusIOException
 from sqlalchemy.exc import OperationalError
 
 from door_master import DoorError, EventCode, registers
 from door_web import users
-from door_web.database import open_database
+from door_web.database import NAME_MAX_LENGTH, open_database
 from door_web.door_sync import DoorSync
 
 # ---- The door follows the saved users ---------------------------------------------------
@@ -114,6 +115,7 @@ def test_users_survive_a_backend_restart(start_web_backend):
     first = start_web_backend()
     first.add_user("Anna", role="admin", pin="1234")
     first.add_user("Bob")
+    assert [user["name"] for user in first.users()] == ["Anna", "Bob"]  # before the restart
     restarted = start_web_backend()  # a new backend on the same database
     users = restarted.users()
     assert [(user["name"], user["role"], user["has_pin"]) for user in users] == [
@@ -170,6 +172,18 @@ def test_pin_must_be_exactly_four_digits(web_users, pin):
     assert web_users.users() == []
 
 
+@pytest.mark.parametrize(
+    "name",
+    ["", "x" * (NAME_MAX_LENGTH + 1)],
+    ids=["empty name", f"{NAME_MAX_LENGTH + 1} characters"],
+)
+def test_name_must_be_1_to_40_characters(web_users, name):
+    """A new user's name must have 1 to 40 characters"""
+    response = web_users.try_add_user(name)
+    assert response.status_code == 422
+    assert web_users.users() == []
+
+
 def test_a_saved_pin_is_never_shown(web_users):
     """A saved PIN is never shown again: the backend only says whether a user has one"""
     anna = web_users.add_user("Anna", pin="4711")
@@ -187,10 +201,11 @@ def test_a_user_can_be_looked_up(web_users):
 
 
 def test_an_unknown_user_is_not_found(web_users):
-    """Looking up or changing a user who doesn't exist answers: not found"""
+    """Looking up, changing or removing a user who doesn't exist answers: not found"""
     assert web_users.users() == []  # before: nobody is saved
     assert web_users.try_get_user(4711).status_code == 404
     assert web_users.try_change_user({"id": 4711, "name": "nobody"}, name="Anna").status_code == 404
+    assert web_users.try_remove_user({"id": 4711, "name": "nobody"}).status_code == 404
     assert web_users.users() == []  # after: nothing was created
 
 
@@ -241,15 +256,27 @@ def test_giving_a_pin_is_refused_when_all_door_slots_are_used(web_users):
     assert web_users.get_user(ninth)["has_pin"] is False  # unchanged
 
 
-def test_a_clash_found_only_by_the_database_answers_conflict(web_users, monkeypatch):
-    """Two changes at the same time that both take a name end in "conflict", not a server error"""
+@pytest.mark.parametrize("pin", [None, "1234"], ids=["without a PIN", "with a PIN"])
+def test_a_clash_found_only_by_the_database_answers_conflict(web_users, monkeypatch, pin):
+    """Two new users with the same name at the same time end in "conflict", not a server error"""
     web_users.add_user("Anna")
     # Two requests at the same time can both pass the name check before either commits. Skipping the
-    # check sets up the second request's situation: only the database's unique rule stops it.
+    # check sets up the second request's situation: only the database's unique rule stops it. With a
+    # PIN, the database sees the clash earlier, at the PIN check's query (autoflush), not at the commit.
     monkeypatch.setattr(users, "_check_name_is_free", lambda session, name: None)
-    response = web_users.try_add_user("Anna")
+    response = web_users.try_add_user("Anna", pin=pin)
     assert response.status_code == 409
-    assert [user["name"] for user in web_users.users()] == ["Anna"]
+    assert [(user["name"], user["has_pin"]) for user in web_users.users()] == [("Anna", False)]
+
+
+def test_a_rename_clash_found_only_by_the_database_answers_conflict(web_users, monkeypatch):
+    """Renaming to a name just taken by another change ends in "conflict", not a server error"""
+    web_users.add_user("Anna")
+    bob = web_users.add_user("Bob")
+    monkeypatch.setattr(users, "_check_name_is_free", lambda session, name: None)  # as in the test above
+    response = web_users.try_change_user(bob, name="Anna", pin="1234")
+    assert response.status_code == 409
+    assert (web_users.get_user(bob)["name"], web_users.get_user(bob)["has_pin"]) == ("Bob", False)  # unchanged
 
 
 def test_sync_status_shows_the_door_connection(web, door):
@@ -275,6 +302,7 @@ class FakeDoor:
         self.reachable = threading.Event()
         self.connects = 0
         self.refuse_writes = False  # answer every write with a Modbus exception, like a door that says no
+        self.link_broken = False  # no answer at all, like an unplugged cable
 
     def connect(self) -> FakeDoor:
         if not self.reachable.is_set():
@@ -283,6 +311,8 @@ class FakeDoor:
         return self
 
     def get_pins(self) -> list[int | None]:
+        if self.link_broken:
+            raise ModbusIOException("no response received")
         return list(self.pins)
 
     def set_pin(self, slot: int, pin: int | None) -> None:
@@ -360,3 +390,20 @@ def test_a_database_error_shows_in_the_sync_status(fake_door):
         sync.sync_once()
     assert sync.status.last_error.startswith("database:")  # after
     assert fake_door.connects == 0  # the door was not touched
+
+
+def test_a_broken_link_drops_the_connection_and_reconnects(start_web_backend, background_sync, fake_door):
+    """When the door stops answering, the backend drops the connection and connects again later"""
+    start_web_backend().add_user("Anna", pin="1234")
+    fake_door.reachable.set()
+    background_sync.sync_once()
+    assert (background_sync.status.connected, fake_door.connects) == (True, 1)  # before
+    fake_door.link_broken = True
+    with pytest.raises(ModbusIOException):
+        background_sync.sync_once()
+    assert background_sync.status.connected is False  # after: the connection is dropped
+    fake_door.link_broken = False
+    fake_door.pins = [None] * registers.MAX_USERS  # the door came back empty, as after a reset
+    background_sync.sync_once()
+    assert (background_sync.status.connected, fake_door.connects) == (True, 2)  # a new connection
+    assert fake_door.pins.count(1234) == 1

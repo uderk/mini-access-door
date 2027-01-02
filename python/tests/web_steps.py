@@ -37,8 +37,7 @@ class WebSteps:
         return response.json()
 
     def remove_user(self, user: dict) -> None:
-        log.info("web: remove user %s", user["name"])
-        response = self._http.delete(f"/api/users/{user['id']}")
+        response = self.try_remove_user(user)
         assert response.status_code == 204, f"removing {user['name']} was refused: {response.text}"
 
     def users(self) -> list[dict]:
@@ -70,6 +69,13 @@ class WebSteps:
     def try_change_user(self, user: dict, **changes) -> Response:
         log.info("web: change %s: %s", user["name"], self._describe(changes))
         return self._answered(self._http.patch(f"/api/users/{user['id']}", json=changes))
+
+    def try_remove_user(self, user: dict) -> Response:
+        log.info("web: remove user %s", user["name"])
+        response = self._http.delete(f"/api/users/{user['id']}")
+        if response.status_code != 204:
+            log.info("web: refused with %d: %s", response.status_code, response.json()["detail"])
+        return response
 
     def try_get_user(self, user_id: int) -> Response:
         log.info("web: look up the user with id %d", user_id)

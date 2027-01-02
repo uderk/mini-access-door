@@ -5,6 +5,9 @@ These functions only change the database. DoorSync then brings the door in line.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -40,29 +43,29 @@ def get_user(session: Session, user_id: int) -> User:
 
 
 def create_user(session: Session, name: str, role: Role, pin: str | None) -> User:
-    _check_name_is_free(session, name)
-    user = User(name=name, role=role)
-    session.add(user)
-    if pin is not None:
-        _give_pin(session, user, pin)
-    _commit(session)
+    with _saving(session):
+        _check_name_is_free(session, name)
+        user = User(name=name, role=role)
+        session.add(user)
+        if pin is not None:
+            _give_pin(session, user, pin)
     return user
 
 
 def update_user(session: Session, user_id: int, changes: dict) -> User:
     """Applies the given changes: "name", "role", and "pin" (None removes the PIN)."""
     user = get_user(session, user_id)
-    if "name" in changes and changes["name"] != user.name:
-        _check_name_is_free(session, changes["name"])
-        user.name = changes["name"]
-    if "role" in changes:
-        user.role = changes["role"]
-    if "pin" in changes:
-        if changes["pin"] is None:
-            user.pin = user.slot = None
-        else:
-            _give_pin(session, user, changes["pin"])
-    _commit(session)
+    with _saving(session):
+        if "name" in changes and changes["name"] != user.name:
+            _check_name_is_free(session, changes["name"])
+            user.name = changes["name"]
+        if "role" in changes:
+            user.role = changes["role"]
+        if "pin" in changes:
+            if changes["pin"] is None:
+                user.pin = user.slot = None
+            else:
+                _give_pin(session, user, changes["pin"])
     return user
 
 
@@ -79,15 +82,25 @@ def door_pins(session: Session) -> list[int | None]:
     return pins
 
 
-def _commit(session: Session) -> None:
-    """Commits, turning a unique-constraint clash into a 409. The checks above run before the commit,
-    so two requests at the same time can both pass them; then the database refuses the second one.
-    It can't tell which rule clashed, so the message is general."""
+@contextmanager
+def _saving(session: Session) -> Iterator[None]:
+    """Runs one change and commits it, turning a unique-constraint clash into a 409.
+
+    The checks run before the commit, so two requests at the same time can both pass them; then the
+    database refuses the second one. That can happen at the commit or earlier, at any query inside
+    the change: the session writes pending changes before it queries (autoflush). So the whole
+    change runs in here, not only the commit. The database can't say which rule clashed, so the
+    message is general. A rule broken in the checks themselves (UserError) passes through unchanged.
+    """
     try:
+        yield
         session.commit()
     except IntegrityError as error:
         session.rollback()
         raise UserConflict("the name, PIN or door slot was just taken by another change: try again") from error
+    except Exception:
+        session.rollback()
+        raise
 
 
 def _check_name_is_free(session: Session, name: str) -> None:
