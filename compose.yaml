@@ -9,8 +9,12 @@
 # backend (e.g. rfc2217://host.docker.internal:4000 for Wokwi on this PC).
 name: mini-access-door
 
+# Fixed container names (door-db, door-simulator, door-backend) instead of Compose's default
+# mini-access-door-db-1 etc.: shorter in `docker ps` and `docker logs door-backend`. The price: each
+# service runs once per PC, which is what we want here.
 services:
   db:
+    container_name: door-db
     image: postgres:17-alpine
     environment:
       POSTGRES_USER: door
@@ -27,6 +31,7 @@ services:
       retries: 15
 
   simulator:
+    container_name: door-simulator
     build:
       context: .
       dockerfile: docker/simulator.Dockerfile
@@ -34,6 +39,7 @@ services:
       - "127.0.0.1:5020:5020"
 
   backend:
+    container_name: door-backend
     build:
       context: .
       dockerfile: docker/backend.Dockerfile
