@@ -19,7 +19,9 @@ firmware/                    PlatformIO project (C++)
   test/                      C++ unit tests (Unity), run on the PC
 python/                      Modbus master + system tests (Python)
   door_master/               client library and command-line tool
-  tests/                     pytest + Hypothesis tests against the device
+  door_web/                  web backend: saved users, and their PINs kept in the door
+  tests/                     pytest + Hypothesis tests against the device and the backend
+docker/                      Dockerfiles of the simulator and the backend (see compose.yaml)
 docs/
   register-map.md            the Modbus interface
   learning-notes.md          design questions and exercises
@@ -43,9 +45,14 @@ python -m venv .venv
 .venv\Scripts\activate          # Linux/macOS: source .venv/bin/activate
 pip install -r requirements.txt
 
-# 4. System tests (each test starts its own simulator)
+# 4. PostgreSQL for the web backend's tests (Docker Desktop must be running)
+docker compose up -d db
+
+# 5. System tests (each test starts its own simulator, each web test gets its own database)
 pytest
 ```
+
+Without PostgreSQL the web tests are skipped, with a note in the report (in CI they fail instead).
 
 ## Play with it
 
@@ -64,6 +71,25 @@ python -m door_master status
 python -m door_master events
 python -m door_master watch           # live event stream
 ```
+
+## The access management system (saved users)
+
+The web backend saves users (name, role, PIN) in PostgreSQL and keeps their PINs in the door: it
+reads the door's PIN slots every second and writes back whatever differs. So after a door restart
+(PINs live in RAM) the saved PINs come back by themselves.
+
+```bash
+docker compose up --build            # PostgreSQL, the simulator as the door, and the backend
+```
+
+Then open http://localhost:8000/docs: the API, to try in the browser (add, change, remove users).
+The web pages and the login come in the next steps.
+
+- A user with a PIN gets one of the door's 8 PIN slots; a user without a PIN gets none.
+- Two users can't share a name or a PIN. A PIN is 4 digits ("0042" too), and the API never shows it again.
+- Another door: set `DOOR_TARGET` on the backend in `compose.yaml`, e.g. `rfc2217://host.docker.internal:4000`
+  for Wokwi on this PC.
+- `docker compose down` stops everything; the users stay in the `db-data` volume.
 
 ## Run the tests against another device
 

@@ -199,3 +199,13 @@ def test_event_sequence_has_no_gaps(door):
     door.set_door_open(False)
     seqs = [e.seq for e in door.events()]
     assert seqs == list(range(seqs[0], seqs[0] + len(seqs)))
+
+
+def test_all_pin_slots_are_read_at_once(door):
+    """All PIN slots can be read at once, empty slots included"""
+    assert door.get_pins() == [None] * registers.MAX_USERS  # before: a fresh door has no PINs
+    door.set_pin(0, 1234)
+    door.set_pin(registers.MAX_USERS - 1, 42)
+    pins = door.get_pins()
+    assert pins[0] == 1234 and pins[-1] == 42  # after: the first and the last slot
+    assert pins[1:-1] == [None] * (registers.MAX_USERS - 2)

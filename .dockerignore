@@ -1,0 +1,8 @@
+# Keep build output, virtual environments and reports out of the Docker build context.
+**/.pio
+**/.venv
+**/__pycache__
+**/reports
+**/.pytest_cache
+**/.hypothesis
+.git

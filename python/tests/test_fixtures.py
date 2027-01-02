@@ -7,9 +7,9 @@ from __future__ import annotations
 
 import pytest
 from fresh_device import reset_running_device
-from targets import is_serial_target
 
 from door_master import DoorError, registers
+from door_master.targets import is_serial_target
 
 
 class _FakeClient:

@@ -1,5 +1,5 @@
-pymodbus>=3.10,<4   # 3.10+ uses the device_id= argument
-pyserial>=3.5       # serial ports for Modbus RTU, incl. rfc2217:// URLs (Wokwi's serial port)
+-r requirements-web.txt  # DoorClient's and the web backend's own dependencies
+httpx2>=2.18        # FastAPI's TestClient: the web API tests call the backend without a server
 pytest>=8
 pytest-html>=4      # HTML report: python -m pytest, then open reports/report.html
 hypothesis>=6

@@ -31,13 +31,22 @@ import socket
 import subprocess
 import sys
 import time
+import uuid
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 from fresh_device import reset_running_device
-from targets import is_serial_target
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import OperationalError
+from web_steps import WebSteps
 
 from door_master import DoorClient, State
+from door_master.targets import is_serial_target
+from door_web.app import create_app
+from door_web.database import open_database
+from door_web.door_sync import DoorSync
 
 try:
     import pytest_html
@@ -211,6 +220,78 @@ def reset_shared_door(shared_door):
         assert shared_door.state() == State.UNLOCKED  # make the assumption visible
 
     return reset
+
+
+# ---- Web backend (saved users) ---------------------------------------------------
+# The web tests need PostgreSQL: `docker compose up -d db` starts it on 127.0.0.1:5432
+# (127.0.0.1, not localhost: on Windows localhost tries IPv6 first and waits 2 s per connection)
+# (DOOR_WEB_TEST_DATABASE_URL points elsewhere). Every test gets its own empty database,
+# dropped afterwards, so the web tests stay independent and can run in parallel too.
+# Without PostgreSQL they are skipped with a note, except in CI, where they fail.
+
+WEB_TEST_SERVER = os.environ.get("DOOR_WEB_TEST_DATABASE_URL", "postgresql+psycopg://door:door@127.0.0.1:5432/door")
+
+
+@pytest.fixture
+def web_database():
+    """The URL of a fresh, empty PostgreSQL database for this test."""
+    server = make_url(WEB_TEST_SERVER)
+    name = f"door_test_{uuid.uuid4().hex[:12]}"
+    admin = create_engine(server, isolation_level="AUTOCOMMIT")
+    try:
+        with admin.connect() as connection:
+            connection.execute(text(f'CREATE DATABASE "{name}"'))
+    except OperationalError as error:
+        admin.dispose()
+        message = f"PostgreSQL is not reachable at {server.render_as_string()}: {error.orig}"
+        if os.environ.get("CI"):
+            pytest.fail(message)
+        pytest.skip(f"{message} (start it with: docker compose up -d db)")
+    log.info("web: fresh database %s", name)
+    yield server.set(database=name).render_as_string(hide_password=False)
+    with admin.connect() as connection:
+        connection.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+    admin.dispose()
+
+
+@pytest.fixture
+def start_web_backend(web_database):
+    """Returns start(door=None, sync=None): a backend on this test's database, as the running one
+    would be, but without its sync thread: the tests sync with WebSteps.sync_door(). A test can pass
+    its own DoorSync instead, e.g. a running one. Starting it twice is like restarting the backend.
+    Everything started is stopped after the test."""
+    started = []
+
+    def start(door: DoorClient | None = None, sync: DoorSync | None = None) -> WebSteps:
+        sessions = open_database(web_database)
+
+        def connect() -> DoorClient:
+            if door is None:
+                raise ConnectionError("this test has no door")
+            return door
+
+        sync = sync or DoorSync(sessions, connect)
+        http = TestClient(create_app(sessions, sync, run_sync_thread=False))
+        http.__enter__()  # runs the app's startup; __exit__ below runs its shutdown
+        started.append((http, sessions))
+        return WebSteps(http, sync)
+
+    yield start
+    for http, sessions in started:
+        http.__exit__(None, None, None)
+        sessions.kw["bind"].dispose()
+
+
+@pytest.fixture
+def web(start_web_backend, door):
+    """The web backend on a fresh database, syncing PINs into this test's fresh door."""
+    return start_web_backend(door)
+
+
+@pytest.fixture
+def web_users(start_web_backend):
+    """The web backend on a fresh database, without a door: for the rules about users."""
+    return start_web_backend()
 
 
 # ---- One test at a time against a running device -------------------------------

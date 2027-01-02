@@ -329,6 +329,16 @@ class DoorClient:
         self._log("PIN slot %d is %s", slot, "empty" if pin is None else pin)
         return pin
 
+    def get_pins(self) -> list[int | None]:
+        """All PIN slots in one request, slot 0 first; None is an empty slot."""
+        with self._quiet():
+            values = self.read_holding_registers(registers.HOLDING_REG_PIN_BASE, registers.MAX_USERS)
+        pins = [None if value == registers.EMPTY_PIN else value for value in values]
+        self._log(
+            "PIN slots: %s", ", ".join(f"{slot}={'empty' if pin is None else pin}" for slot, pin in enumerate(pins))
+        )
+        return pins
+
     def clear_pins(self) -> None:
         """Empties every PIN slot in one request."""
         self._log("clear all %d PIN slots", registers.MAX_USERS)

@@ -1,0 +1,7 @@
+# What the web backend needs to run (the backend's Docker image installs only this file).
+pymodbus>=3.10,<4   # 3.10+ uses the device_id= argument
+pyserial>=3.5       # serial ports for Modbus RTU, incl. rfc2217:// URLs (Wokwi's serial port)
+fastapi>=0.115      # the web API
+uvicorn>=0.30       # the web server that runs it
+sqlalchemy>=2.0     # database access: the saved users
+psycopg[binary]>=3.2  # the PostgreSQL driver for SQLAlchemy
