@@ -48,19 +48,23 @@ def access_decision(door, since: int):
     raise AssertionError(f"no access decision after event #{since}; events: {listed}")
 
 
-def test_access_decision_found_after_a_relock(shared_door, reset_shared_door):
-    """The lookup that try_pin uses finds the decision even when a RELOCKED came after it
+def test_access_decision_found_after_a_relock(door):
+    """The access decision is still found after the door has locked again
 
-    This is what broke the old try_pin, which read only the newest event: on Wokwi, one
-    retried request let the 1 s unlock time run out between the keypress and the read.
-    Here the relock is made to happen on purpose, so the check doesn't depend on luck.
+    try_pin looks up the decision (ACCESS_DENIED here) among the events since the keypress. The
+    old try_pin read only the newest event: on Wokwi, one retried request let the unlock time run
+    out between the keypress and the read, so it saw RELOCKED instead. Here the relock happens on
+    purpose, so the check doesn't depend on luck. The unlock time is 3 s, not FAST_CONFIG's 1 s,
+    so the keypress is surely inside it even when a few requests are retried.
     """
-    reset_shared_door()  # no PINs, door UNLOCKED, relocks after 1 s
-    before = shared_door.latest_event().seq
-    shared_door.enter_pin("0000")
-    shared_door.wait_for(lambda: shared_door.state() == State.LOCKED, what="door relocks")
-    assert shared_door.latest_event().code == EventCode.RELOCKED  # the situation of the flaky failure
-    code, _ = access_decision(shared_door, since=before)
+    door.set_config("unlock_time_s", 3)
+    door.remote_unlock()  # no PINs enrolled: any PIN is wrong
+    before = door.latest_event().seq
+    door.enter_pin("0000")
+    door.wait_for(lambda: door.state() == State.LOCKED, timeout=5.0, what="door locks again")
+    codes = [event.code for event in door.events(since=before)]
+    assert codes == [EventCode.ACCESS_DENIED, EventCode.RELOCKED]  # the decision, then the relock
+    code, _ = access_decision(door, since=before)
     assert code == EventCode.ACCESS_DENIED
 
 
