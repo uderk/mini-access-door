@@ -1,18 +1,21 @@
 // Stage B/C device firmware for the Arduino Mega 2560: the door logic from lib/door_core, served as
 // Modbus RTU on the USB serial port. Stage B runs it in Wokwi (env:wokwi), Stage C on the real board
 // (env:mega). Like the PC simulator (src/sim), this file is only the "adapter": serial port, framing,
-// clock, keypad, LEDs, lock servo and door sensor.
+// clock, keypad, LEDs, lock servo, door sensor and LCD.
 //
 // Wiring (the same in diagram.json for Wokwi and on the real board):
 //   4x4 keypad   rows on pins 22, 24, 26, 28; columns on pins 30, 32, 34, 36
 //   green LED    pin 8 (on while Unlocked), through a 220 ohm resistor
-//   red LED      pin 9 (on while LockedOut), through a 220 ohm resistor
+//   red LED      pin 9 (solid while LockedOut, a 1 s blink after a wrong PIN), through a 220 ohm
+//                resistor
 //   lock servo   signal on pin 10: 0 degrees = locked, 90 degrees = open
 //   door sensor  pin 11 with the internal pull-up: contact to GND = door closed, open contact =
 //                door open (like a reed switch on a real door; a slide switch in Wokwi)
 //                Wokwi quirk: the slide switch reads "open" at every start, whatever its position,
 //                until it is clicked once. So in Wokwi the door starts open: click the switch once
 //                to close it. The tests don't care: they set the door through the test hook.
+//   LCD 16x2     I2C backpack at address 0x27: SDA pin 20, SCL pin 21. Line 1 the state, line 2
+//                the door (or its alarm).
 //
 // Framing: Modbus RTU has no length field. Most requests (function codes 1-6, 15, 16) still say their
 // length in their first bytes (modbus::rtuRequestLength: from byte 2, for 15 and 16 from byte 7), so
@@ -26,7 +29,10 @@
 // a reply. Masters that wait for each reply before the next request (like pymodbus) never do that.
 #include <Arduino.h>
 #include <Keypad.h>
+#include <LiquidCrystal_I2C.h>
 #include <Servo.h>
+#include <Wire.h>
+#include <string.h>
 
 #include "DoorController.h"
 #include "DoorModbusMap.h"
@@ -70,6 +76,11 @@ uint8_t columnPins[kColumns] = {30, 32, 34, 36};
 Keypad keypad(makeKeymap(keyLayout), rowPins, columnPins, kRows, kColumns);
 
 Servo lockServo;
+
+const uint8_t kLcdAddress = 0x27;  // the usual address of a PCF8574 backpack, and Wokwi's default
+const uint8_t kLcdColumns = 16;
+LiquidCrystal_I2C lcd(kLcdAddress, kLcdColumns, 2);
+const char* lcdShown[2] = {nullptr, nullptr};  // the text on each line (texts are string literals)
 int servoAngle = -1;  // the angle last sent to the servo (-1: none yet)
 
 // The door sensor, debounced: a new reading counts once it has been stable for kDoorDebounceMs.
@@ -120,6 +131,37 @@ void readDoorSensor() {
   }
 }
 
+const char* stateText() {
+  switch (controller.state()) {
+    case door::State::Locked: return "LOCKED";
+    case door::State::Unlocked: return "UNLOCKED";
+    case door::State::LockedOut: return "LOCKED OUT";
+  }
+  return "?";
+}
+
+// The door, or its alarm: an alarm is more important than the plain position.
+const char* doorText() {
+  if (controller.forcedOpen()) return "FORCED OPEN!";
+  if (controller.heldOpen()) return "HELD OPEN!";
+  return controller.doorOpen() ? "DOOR OPEN" : "DOOR CLOSED";
+}
+
+// Writes a line only when its text changes: each character costs several I2C transfers, and a
+// rewrite in every loop() would keep the board busy and make the display flicker.
+void showLine(uint8_t row, const char* text) {
+  if (text == lcdShown[row]) return;
+  lcdShown[row] = text;
+  lcd.setCursor(0, row);
+  lcd.print(text);
+  for (size_t column = strlen(text); column < kLcdColumns; ++column) lcd.print(' ');  // clear the rest
+}
+
+void updateDisplay() {
+  showLine(0, stateText());
+  showLine(1, doorText());
+}
+
 // Moves the servo when the lock state changes (and only then, so it isn't sent the same angle again).
 void driveLock() {
   const int angle = lockAngle();
@@ -142,6 +184,9 @@ void setup() {
   servoAngle = lockAngle();
   lockServo.write(servoAngle);
   lockServo.attach(kServoPin);
+  lcd.init();              // also starts the I2C bus (Wire)
+  Wire.setClock(400000);   // fast mode: a line takes a few ms instead of ~30 at the default 100 kHz
+  lcd.backlight();
 #ifdef DOOR_START_PIN
   static_assert(DOOR_START_PIN <= door::kMaxPin, "DOOR_START_PIN must be 0..9999");
   controller.setPin(0, DOOR_START_PIN, millis());  // Wokwi build only: see platformio.ini
@@ -175,6 +220,7 @@ void loop() {
 
   controller.tick(millis());
   driveLock();
+  updateDisplay();
   digitalWrite(kGreenLedPin, controller.greenLed() ? HIGH : LOW);
   digitalWrite(kRedLedPin, controller.redLed() ? HIGH : LOW);
 }

@@ -87,6 +87,9 @@ class DoorController {
   State state() const { return state_; }
   bool lockEngaged() const { return state_ != State::Unlocked; }
   bool doorOpen() const { return doorOpen_; }
+  // Alarms, active until the door closes: opened while locked (forced), or open too long (held).
+  bool forcedOpen() const { return forcedOpen_; }
+  bool heldOpen() const { return doorOpen_ && heldOpenReported_; }
   bool greenLed() const { return state_ == State::Unlocked; }
   // Red: solid during a lockout, and a short blink after a wrong PIN (feedback at the keypad).
   bool redLed() const { return state_ == State::LockedOut || wrongPinBlink_; }
@@ -113,6 +116,7 @@ class DoorController {
   State state_ = State::Locked;
   bool doorOpen_ = false;
   bool heldOpenReported_ = false;
+  bool forcedOpen_ = false;  // opened while locked, and not closed since
   uint32_t unlockDeadlineMs_ = 0;
   uint32_t lockoutDeadlineMs_ = 0;
   uint32_t doorOpenedAtMs_ = 0;
