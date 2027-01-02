@@ -100,6 +100,12 @@ void serveFrame() {
   frameTooLong = false;
 }
 
+// The door contact, raw: the pull-up makes an open contact read HIGH. The one place for this rule.
+bool doorContactOpen() { return digitalRead(kDoorSensorPin) == HIGH; }
+
+// The servo angle for the current lock state.
+int lockAngle() { return controller.lockEngaged() ? kLockedAngle : kOpenAngle; }
+
 }  // namespace
 
 void setup() {
@@ -107,12 +113,18 @@ void setup() {
   pinMode(kGreenLedPin, OUTPUT);
   pinMode(kRedLedPin, OUTPUT);
   pinMode(kDoorSensorPin, INPUT_PULLUP);
-  lockServo.attach(kServoPin);
   controller.reset(millis());  // the clock starts now
+  // The angle before attach(): attach() starts the pulses at once, and without an angle the Servo
+  // library would send 90 degrees (open) first, so the lock would twitch open at every start.
+  servoAngle = lockAngle();
+  lockServo.write(servoAngle);
+  lockServo.attach(kServoPin);
 #ifdef DOOR_START_PIN
+  static_assert(DOOR_START_PIN <= door::kMaxPin, "DOOR_START_PIN must be 0..9999");
   controller.setPin(0, DOOR_START_PIN, millis());  // Wokwi build only: see platformio.ini
 #endif
-  doorOpenReading = doorOpenReported = digitalRead(kDoorSensorPin) == HIGH;
+  doorOpenReading = doorContactOpen();
+  doorOpenReported = doorOpenReading;
   controller.setDoorOpen(doorOpenReported, millis());
 }
 
@@ -121,7 +133,7 @@ namespace {
 // Passes the door sensor to the door logic, debounced, and only when it changes: so the door-sensor
 // test hook keeps working until the physical sensor really moves.
 void readDoorSensor() {
-  const bool open = digitalRead(kDoorSensorPin) == HIGH;  // pull-up: an open contact reads HIGH
+  const bool open = doorContactOpen();
   if (open != doorOpenReading) {
     doorOpenReading = open;
     doorReadingSinceMs = millis();
@@ -133,7 +145,7 @@ void readDoorSensor() {
 
 // Moves the servo when the lock state changes (and only then, so it isn't sent the same angle again).
 void driveLock() {
-  const int angle = controller.lockEngaged() ? kLockedAngle : kOpenAngle;
+  const int angle = lockAngle();
   if (angle != servoAngle) {
     lockServo.write(angle);
     servoAngle = angle;
